@@ -1,5 +1,7 @@
 # Smart Attendance — Spring Boot Backend (PostgreSQL)
 
+KINDLY FOLLOW THIS 
+
 ## 1. Prerequisites
 - JDK 17+
 - Maven 3.9+
@@ -33,7 +35,7 @@ Server starts on **http://localhost:8080**
 | Student | student@college.edu | 1234     |
 | Teacher | teacher@college.edu | 1234     |
 
-Seeded data includes 3 courses (Android Development, Data Structures, Web Development)
+data includes 3 courses (Android Development, Data Structures)
 both demo students are enrolled in, plus a welcome notification.
 
 ## 6. Key REST endpoints
