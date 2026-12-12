@@ -70,3 +70,39 @@ For production, deploy the backend behind HTTPS and remove that flag.
   → triggers an `ATTENDANCE_MARKED` notification.
 - **Entities**: User, Course, Enrollment, AttendanceRecord, QrSession, Notification — all JPA
   entities mapped to PostgreSQL tables automatically.
+---
+
+## What's New — v1.1.0
+
+### Lecture Session Management
+- Dedicated lecture session management.
+- Automatic attendance session expiration.
+- Scheduled session monitoring.
+- Automatic marking of absent students when sessions close.
+
+### QR Attendance
+- Active QR session retrieval API.
+- Improved QR session lifecycle management.
+- Prevention of duplicate active sessions.
+- Manual attendance session termination.
+
+### Attendance Statistics
+- Course-wise attendance statistics API.
+- Present and absent student counts.
+- Attendance percentage calculation.
+- Improved attendance repository queries.
+
+### Security
+- Centralized access control using AccessGuard.
+- Improved endpoint authorization.
+- Enhanced global exception handling.
+- Environment-based credential management.
+- Localhost-only binding for local development.
+
+### Profile Management
+- Teacher department modification support.
+- Updated profile management API.
+
+## Android Application
+
+[Smart Attendance System](https://github.com/AMEY2908/Smart-Attendance-System)
