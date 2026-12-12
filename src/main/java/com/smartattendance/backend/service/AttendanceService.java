@@ -29,7 +29,39 @@ public class AttendanceService {
     private final AttendanceRecordRepository attendanceRecordRepository;
     private final EnrollmentRepository enrollmentRepository;
     private final UserRepository userRepository;
+    private final com.smartattendance.backend.repository.LectureSessionRepository lectureSessions;
     private final EmailService emailService;
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public com.smartattendance.backend.dto.CourseStatsDto getCourseStats(Long courseId) {
+        var today = java.time.LocalDate.now();
+        var start = today.minusDays(6);
+        var sessions = lectureSessions.findByCourseIdAndOpenedAtGreaterThanEqualAndOpenedAtLessThanOrderByOpenedAtDescIdDesc(courseId, start.atStartOfDay(), today.plusDays(1).atStartOfDay());
+        var ids = sessions.stream().map(s -> s.getId()).toList();
+        var rows = ids.isEmpty() ? java.util.List.<com.smartattendance.backend.model.AttendanceRecord>of() : attendanceRecordRepository.findByLectureSessionIdIn(ids);
+        var enrolled = enrollmentRepository.findByCourseId(courseId).stream().map(e -> e.getStudent().getId()).collect(java.util.stream.Collectors.toSet());
+        var latest = sessions.stream().filter(s -> s.getOpenedAt().toLocalDate().equals(today)).findFirst().orElse(null);
+        var current = rows.stream().filter(r -> latest != null && r.getLectureSession().getId().equals(latest.getId())).toList();
+        long present = current.stream().filter(r -> r.getStatus() == AttendanceStatus.PRESENT).count();
+        long absent = current.stream().filter(r -> r.getStatus() == AttendanceStatus.ABSENT).count();
+        long late = current.stream().filter(r -> r.getStatus() == AttendanceStatus.LATE).count();
+        long markedEnrolled = current.stream().map(r -> r.getStudent().getId()).filter(enrolled::contains).distinct().count();
+        boolean open = latest != null && latest.getClosedAt() == null;
+        var weekly = new java.util.ArrayList<com.smartattendance.backend.dto.CourseStatsDto.DayStats>();
+        for (int i = 0; i < 7; i++) {
+            var day = start.plusDays(i);
+            var closedIds = sessions.stream().filter(s -> s.getClosedAt() != null && s.getOpenedAt().toLocalDate().equals(day)).map(s -> s.getId()).collect(java.util.stream.Collectors.toSet());
+            var daily = rows.stream().filter(r -> closedIds.contains(r.getLectureSession().getId())).toList();
+            long attended = daily.stream().filter(r -> r.getStatus() == AttendanceStatus.PRESENT || r.getStatus() == AttendanceStatus.LATE).count();
+            weekly.add(new com.smartattendance.backend.dto.CourseStatsDto.DayStats(day.toString(), attended, daily.size(), rate(attended, daily.size())));
+        }
+        return new com.smartattendance.backend.dto.CourseStatsDto(enrolled.size(), today.toString(), latest == null ? null : latest.getId(), open, present, absent, late, latest == null || !open ? 0 : enrolled.size() - markedEnrolled, latest == null || open ? null : rate(present + late, current.size()), weekly);
+    }
+
+    private Double rate(long attended, long total) {
+        return total == 0 ? null : Math.round(attended * 1000.0 / total) / 10.0;
+    }
+
     private final NotificationService notificationService;
 
     public List<AttendanceRecordDto> getHistory(Long studentId) {

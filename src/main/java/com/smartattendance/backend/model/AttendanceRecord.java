@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "attendance_records")
+@Table(name = "attendance_records", uniqueConstraints = @UniqueConstraint(name="uk_attendance_student_lecture", columnNames={"student_id","lecture_session_id"}))
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -34,6 +34,9 @@ public class AttendanceRecord {
 
     @Column(nullable = false)
     private LocalDateTime markedAt;
+
+    @ManyToOne @JoinColumn(name="lecture_session_id")
+    private LectureSession lectureSession;
 
     private Double latitude;
     private Double longitude;

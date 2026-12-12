@@ -12,6 +12,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CourseController {
 
+    private final com.smartattendance.backend.security.AccessGuard guard;
     private final CourseService courseService;
 
     @GetMapping
@@ -21,16 +22,19 @@ public class CourseController {
 
     @GetMapping("/{id}")
     public CourseDto getCourse(@PathVariable Long id) {
+        guard.course(id);
         return courseService.getCourse(id);
     }
 
     @GetMapping("/student/{studentId}")
     public List<CourseDto> getCoursesForStudent(@PathVariable Long studentId) {
+        guard.self(studentId);
         return courseService.getCoursesForStudent(studentId);
     }
 
     @GetMapping("/teacher/{teacherId}")
     public List<CourseDto> getCoursesForTeacher(@PathVariable Long teacherId) {
+        guard.self(teacherId);
         return courseService.getCoursesForTeacher(teacherId);
     }
 }

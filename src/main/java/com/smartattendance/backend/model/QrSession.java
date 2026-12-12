@@ -39,4 +39,7 @@ public class QrSession {
 
     @Column(nullable = false)
     private boolean active;
+
+    @ManyToOne @JoinColumn(name="lecture_session_id")
+    private LectureSession lectureSession;
 }

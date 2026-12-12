@@ -32,12 +32,20 @@ public class QrService {
     private final NotificationService notificationService;
     private final AttendanceService attendanceService;
     private final RateLimiter rateLimiter;
+    private final com.smartattendance.backend.security.AccessGuard guard;
+    private final EnrollmentRepository enrollments;
+
+    private final LectureSessionRepository lectures;
+    private final LectureSessionService lectureService;
 
     @Value("${app.qr.validity-seconds:60}")
     private long validitySeconds;
 
+    @org.springframework.transaction.annotation.Transactional
     public GenerateQrResponse generate(GenerateQrRequest request) {
-        Course course = courseRepository.findById(request.getCourseId())
+        guard.self(request.getTeacherId());
+        guard.teacherCourse(request.getCourseId());
+        Course course = courseRepository.lockById(request.getCourseId())
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found"));
 
         User teacher = userRepository.findById(request.getTeacherId())
@@ -46,12 +54,19 @@ public class QrService {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime expiresAt = now.plusSeconds(validitySeconds);
 
+        var previous = lectures.findFirstByCourseIdAndClosedAtIsNull(course.getId());
+        if (previous.isPresent()) {
+            if (previous.get().getClosesAt().isAfter(now)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Attendance window already open");
+            lectureService.close(previous.get().getId());
+        }
+        LectureSession lecture = lectures.save(LectureSession.builder().course(course).openedAt(now).closesAt(expiresAt).build());
         String token = UUID.randomUUID().toString().replace("-", "")
                 + ":" + course.getId()
                 + ":" + now.toEpochSecond(ZoneOffset.UTC);
 
         QrSession session = QrSession.builder()
                 .token(token)
+                .lectureSession(lecture)
                 .course(course)
                 .teacher(teacher)
                 .createdAt(now)
@@ -68,7 +83,23 @@ public class QrService {
                 .build();
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.Optional<GenerateQrResponse> active(Long courseId) {
+        guard.teacherCourse(courseId);
+        LocalDateTime now = LocalDateTime.now();
+        return qrSessionRepository.findFirstByCourseIdAndActiveTrueOrderByCreatedAtDesc(courseId)
+            .filter(s -> s.getLectureSession() != null && s.getLectureSession().getClosedAt() == null
+                && s.getLectureSession().getClosesAt().isAfter(now) && s.getExpiresAt().isAfter(now))
+            .map(s -> GenerateQrResponse.builder().token(s.getToken())
+                .expiresAt(s.getExpiresAt().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
+                .expiresInSeconds(Math.max(1, (java.time.Duration.between(now, s.getExpiresAt()).toMillis()+999)/1000)).build());
+    }
+
+    private boolean validLocation(Double lat, Double lon) { return lat != null && lon != null && Double.isFinite(lat) && Double.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180; }
+
+    @org.springframework.transaction.annotation.Transactional
     public ScanQrResponse scan(ScanQrRequest request) {
+        guard.self(request.getStudentId());
         // Rate limit per student
         String rateLimitKey = "scan:" + request.getStudentId();
         if (!rateLimiter.tryConsume(rateLimitKey)) {
@@ -79,6 +110,9 @@ public class QrService {
         QrSession session = qrSessionRepository.findByToken(request.getToken())
                 .orElseThrow(() -> new UnauthorizedException("Invalid QR code"));
 
+        if (session.getLectureSession() == null) throw new UnauthorizedException("Legacy QR expired; generate a new QR");
+        LectureSession lecture = lectures.lockById(session.getLectureSession().getId()).orElseThrow();
+        if (lecture.getClosedAt()!=null || !lecture.getClosesAt().isAfter(LocalDateTime.now())) throw new UnauthorizedException("Lecture closed");
         if (!session.isActive() || session.getExpiresAt().isBefore(LocalDateTime.now())) {
             throw new UnauthorizedException("This QR code has expired");
         }
@@ -87,9 +121,16 @@ public class QrService {
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found"));
 
         Course course = session.getCourse();
+        if (!enrollments.existsByStudentIdAndCourseId(student.getId(), course.getId())) throw new org.springframework.security.access.AccessDeniedException("Not enrolled");
+        if (course.getRoomLatitude() == null || course.getRoomLongitude() == null || course.getGeofenceRadiusMeters() == null || course.getGeofenceRadiusMeters() <= 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Classroom geofence not configured");
+        if (!validLocation(request.getLatitude(), request.getLongitude()) || !validLocation(course.getRoomLatitude(), course.getRoomLongitude())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valid GPS location required");
+        double dLat = Math.toRadians(request.getLatitude() - course.getRoomLatitude());
+        double dLon = Math.toRadians(request.getLongitude() - course.getRoomLongitude());
+        double a = Math.pow(Math.sin(dLat/2),2) + Math.cos(Math.toRadians(course.getRoomLatitude())) * Math.cos(Math.toRadians(request.getLatitude())) * Math.pow(Math.sin(dLon/2),2);
+        double distance = 6371000 * 2 * Math.asin(Math.sqrt(Math.min(1,a)));
+        if (distance > course.getGeofenceRadiusMeters()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Outside classroom geofence");
 
-        boolean alreadyMarked = attendanceRecordRepository.existsByStudentIdAndCourseIdAndMarkedAtBetween(
-                student.getId(), course.getId(), session.getCreatedAt(), session.getExpiresAt());
+        boolean alreadyMarked = attendanceRecordRepository.existsByStudentIdAndLectureSessionId(student.getId(), lecture.getId());
 
         if (alreadyMarked) {
             throw new DuplicateAttendanceException(
@@ -100,6 +141,7 @@ public class QrService {
 
         AttendanceRecord record = AttendanceRecord.builder()
                 .student(student)
+                .lectureSession(lecture)
                 .course(course)
                 .status(AttendanceStatus.PRESENT)
                 .markedAt(now)

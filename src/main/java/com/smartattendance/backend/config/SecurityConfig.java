@@ -19,6 +19,7 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
+@org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
@@ -39,9 +40,12 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/auth/**", "/h2-console/**", "/actuator/health").permitAll()
-                .anyRequest().permitAll() // demo project: keep endpoints open, JWT still parsed if present
+                .requestMatchers("/api/auth/login", "/actuator/health").permitAll()
+                .requestMatchers("/api/qr/generate").hasRole("TEACHER")
+                .requestMatchers("/api/qr/scan").hasRole("STUDENT")
+                .anyRequest().authenticated()
             )
+            .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> res.sendError(401)))
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
