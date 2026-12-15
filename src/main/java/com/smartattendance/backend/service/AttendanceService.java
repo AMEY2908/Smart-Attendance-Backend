@@ -149,14 +149,22 @@ public class AttendanceService {
 
         double percentage = (attended * 100.0) / total;
 
-        if (percentage < LOW_ATTENDANCE_THRESHOLD) {
+        if (percentage < LOW_ATTENDANCE_THRESHOLD && !notificationService.recentlyWarned(student, course)) {
             double rounded = Math.round(percentage * 10) / 10.0;
             log.info("Low attendance: student={} course={} pct={}%",
                     student.getEmail(), course.getName(), rounded);
 
             if (student.getEmail() != null && !student.getEmail().isBlank()) {
-                emailService.sendLowAttendanceWarning(
-                        student.getEmail(), student.getName(), course.getName(), rounded);
+                String email = student.getEmail();
+                String name = student.getName();
+                String courseName = course.getName();
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override public void afterCommit() {
+                            try { emailService.sendLowAttendanceWarning(email, name, courseName, rounded); }
+                            catch (RuntimeException ex) { log.warn("Could not dispatch low attendance email", ex); }
+                        }
+                    });
             }
 
             notificationService.notifyLowAttendance(student, course, rounded);

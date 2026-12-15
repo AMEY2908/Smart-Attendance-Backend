@@ -40,6 +40,10 @@ public class QrSession {
     @Column(nullable = false)
     private boolean active;
 
+    private Double centerLatitude;
+    private Double centerLongitude;
+    private Integer radiusMeters;
+
     @ManyToOne @JoinColumn(name="lecture_session_id")
     private LectureSession lectureSession;
 }

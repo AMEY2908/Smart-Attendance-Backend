@@ -11,11 +11,16 @@ spring:
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
-    Hikari:
+    hikari:
       maximum-pool-size: 10
       minimum-idle: 2
       connection-timeout: 30000
       idle-timeout: 600000
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
 
   jpa:
     hibernate:
@@ -27,7 +32,7 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
     open-in-view: false
 
-  Jackson:
+  jackson:
     serialization:
       write-dates-as-timestamps: false
 
@@ -38,14 +43,14 @@ spring:
     password: ${MAIL_PASSWORD}
     properties:
       mail:
-        SMTP:
+        smtp:
           auth: true
-          STARTTLS:
+          starttls:
             enable: true
             required: true
-          connection timeout: 5000
+          connectiontimeout: 5000
           timeout: 5000
-          write timeout: 5000
+          writetimeout: 5000
 
 app:
   jwt:
@@ -53,7 +58,7 @@ app:
     expiration-ms: ${JWT_EXPIRY_MS:86400000}
 
   qr:
-    validity-seconds: ${QR_VALIDITY_SECONDS:60}
+    validity-seconds: ${QR_VALIDITY_SECONDS:180}
 
   cors:
     allowed-origins: "*"

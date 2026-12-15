@@ -42,8 +42,14 @@ public class NotificationService {
     public void notifyQrGenerated(User student, Course course) {
         save(student,
                 "QR Code Active",
-                "A new QR code is live for " + course.getName() + ". Scan within 60s.",
+                "A new QR code is live for " + course.getName() + ". Scan before the session expires.",
                 NotificationType.QR_GENERATED);
+    }
+
+    public boolean recentlyWarned(User student, Course course) {
+        return notificationRepository.existsByUserIdAndTypeAndMessageStartingWithAndTimestampAfter(
+                student.getId(), NotificationType.LOW_ATTENDANCE,
+                "Your attendance in " + course.getName() + " is ", LocalDateTime.now().minusHours(24));
     }
 
     public void notifyLowAttendance(User student, Course course, double percentage) {

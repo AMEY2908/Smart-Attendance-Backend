@@ -29,8 +29,7 @@ public class QrService {
     private final CourseRepository courseRepository;
     private final UserRepository userRepository;
     private final AttendanceRecordRepository attendanceRecordRepository;
-    private final NotificationService notificationService;
-    private final AttendanceService attendanceService;
+    private final org.springframework.context.ApplicationEventPublisher events;
     private final RateLimiter rateLimiter;
     private final com.smartattendance.backend.security.AccessGuard guard;
     private final EnrollmentRepository enrollments;
@@ -41,10 +40,15 @@ public class QrService {
     @Value("${app.qr.validity-seconds:60}")
     private long validitySeconds;
 
+    @Value("${app.qr.geofence-radius-meters:100}")
+    private int geofenceRadiusMeters;
+
     @org.springframework.transaction.annotation.Transactional
     public GenerateQrResponse generate(GenerateQrRequest request) {
         guard.self(request.getTeacherId());
         guard.teacherCourse(request.getCourseId());
+        if (!validLocation(request.getLatitude(), request.getLongitude())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valid teacher GPS location required");
+        if (geofenceRadiusMeters <= 0) throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid geofence configuration");
         Course course = courseRepository.lockById(request.getCourseId())
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found"));
 
@@ -72,6 +76,9 @@ public class QrService {
                 .createdAt(now)
                 .expiresAt(expiresAt)
                 .active(true)
+                .centerLatitude(request.getLatitude())
+                .centerLongitude(request.getLongitude())
+                .radiusMeters(geofenceRadiusMeters)
                 .build();
 
         qrSessionRepository.save(session);
@@ -89,7 +96,8 @@ public class QrService {
         LocalDateTime now = LocalDateTime.now();
         return qrSessionRepository.findFirstByCourseIdAndActiveTrueOrderByCreatedAtDesc(courseId)
             .filter(s -> s.getLectureSession() != null && s.getLectureSession().getClosedAt() == null
-                && s.getLectureSession().getClosesAt().isAfter(now) && s.getExpiresAt().isAfter(now))
+                && s.getLectureSession().getClosesAt().isAfter(now) && s.getExpiresAt().isAfter(now)
+                && validLocation(s.getCenterLatitude(), s.getCenterLongitude()) && s.getRadiusMeters() != null && s.getRadiusMeters() > 0)
             .map(s -> GenerateQrResponse.builder().token(s.getToken())
                 .expiresAt(s.getExpiresAt().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
                 .expiresInSeconds(Math.max(1, (java.time.Duration.between(now, s.getExpiresAt()).toMillis()+999)/1000)).build());
@@ -122,13 +130,13 @@ public class QrService {
 
         Course course = session.getCourse();
         if (!enrollments.existsByStudentIdAndCourseId(student.getId(), course.getId())) throw new org.springframework.security.access.AccessDeniedException("Not enrolled");
-        if (course.getRoomLatitude() == null || course.getRoomLongitude() == null || course.getGeofenceRadiusMeters() == null || course.getGeofenceRadiusMeters() <= 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Classroom geofence not configured");
-        if (!validLocation(request.getLatitude(), request.getLongitude()) || !validLocation(course.getRoomLatitude(), course.getRoomLongitude())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valid GPS location required");
-        double dLat = Math.toRadians(request.getLatitude() - course.getRoomLatitude());
-        double dLon = Math.toRadians(request.getLongitude() - course.getRoomLongitude());
-        double a = Math.pow(Math.sin(dLat/2),2) + Math.cos(Math.toRadians(course.getRoomLatitude())) * Math.cos(Math.toRadians(request.getLatitude())) * Math.pow(Math.sin(dLon/2),2);
+        if (!validLocation(session.getCenterLatitude(), session.getCenterLongitude()) || session.getRadiusMeters() == null || session.getRadiusMeters() <= 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Old QR session: ask teacher to end it and generate a new QR");
+        if (!validLocation(request.getLatitude(), request.getLongitude())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valid GPS location required");
+        double dLat = Math.toRadians(request.getLatitude() - session.getCenterLatitude());
+        double dLon = Math.toRadians(request.getLongitude() - session.getCenterLongitude());
+        double a = Math.pow(Math.sin(dLat/2),2) + Math.cos(Math.toRadians(session.getCenterLatitude())) * Math.cos(Math.toRadians(request.getLatitude())) * Math.pow(Math.sin(dLon/2),2);
         double distance = 6371000 * 2 * Math.asin(Math.sqrt(Math.min(1,a)));
-        if (distance > course.getGeofenceRadiusMeters()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Outside classroom geofence");
+        if (distance > session.getRadiusMeters()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Outside attendance area. Move closer to the teacher and retry.");
 
         boolean alreadyMarked = attendanceRecordRepository.existsByStudentIdAndLectureSessionId(student.getId(), lecture.getId());
 
@@ -151,8 +159,7 @@ public class QrService {
 
         attendanceRecordRepository.save(record);
 
-        notificationService.notifyAttendanceMarked(student, course);
-        attendanceService.checkAndNotifyLowAttendance(student, course);
+        events.publishEvent(new AttendanceMarkedEvent(student.getId(), course.getId()));
 
         return ScanQrResponse.builder()
                 .success(true)

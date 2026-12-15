@@ -31,7 +31,7 @@ public class EmailService {
             mailSender.send(message);
             log.info("Low attendance email sent to {} for course {}", toEmail, courseName);
 
-        } catch (MessagingException e) {
+        } catch (MessagingException | org.springframework.mail.MailException e) {
             log.error("Failed to send attendance email to {}: {}", toEmail, e.getMessage());
         }
     }

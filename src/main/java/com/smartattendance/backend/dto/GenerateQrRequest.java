@@ -10,4 +10,10 @@ public class GenerateQrRequest {
 
     @NotNull
     private Long teacherId;
+
+    @NotNull
+    private Double latitude;
+
+    @NotNull
+    private Double longitude;
 }
