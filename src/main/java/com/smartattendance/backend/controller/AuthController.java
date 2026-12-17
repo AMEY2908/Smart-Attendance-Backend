@@ -30,9 +30,18 @@ public class AuthController {
         return auth.refresh(body.refreshToken());
     }
 
-    @PostMapping("/logout")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(@Valid @RequestBody RefreshRequest body) {
-        auth.logout(body.refreshToken());
-    }
+//    @PostMapping("/logout")
+//    @ResponseStatus(HttpStatus.NO_CONTENT)
+//    public void logout(@Valid @RequestBody RefreshRequest body) {
+//        auth.logout(body.refreshToken());
+//    }
+@PostMapping("/logout")
+@ResponseStatus(HttpStatus.NO_CONTENT)
+public void logout(
+        @Valid @RequestBody RefreshRequest body,
+        HttpServletRequest request) {
+
+    limits.check("logout:" + request.getRemoteAddr(), 120);
+    auth.logout(body.refreshToken());
+}
 }
