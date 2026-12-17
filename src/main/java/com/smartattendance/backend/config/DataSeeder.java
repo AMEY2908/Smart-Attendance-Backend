@@ -9,10 +9,8 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
-/**
- * Seeds demo data on first run so the app works out of the box.
- * Matches the demo credentials used in the Android app's LoginScreen.
- */
+@org.springframework.context.annotation.Profile("dev & !prod")
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true")
 @Component
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
@@ -23,16 +21,29 @@ public class DataSeeder implements CommandLineRunner {
     private final NotificationRepository notificationRepository;
     private final PasswordEncoder passwordEncoder;
 
+    @org.springframework.beans.factory.annotation.Value("${DEMO_TEACHER_PASSWORD}")
+    private String teacherPassword;
+    @org.springframework.beans.factory.annotation.Value("${DEMO_STUDENT_PASSWORD}")
+    private String studentPassword;
+    @org.springframework.beans.factory.annotation.Value("${DEMO_SECOND_STUDENT_PASSWORD}")
+    private String secondStudentPassword;
+
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public void run(String... args) {
         if (userRepository.count() > 0) {
             return; // already seeded
         }
 
+        var passwords = java.util.List.of(teacherPassword, studentPassword, secondStudentPassword);
+        if (passwords.stream().distinct().count() != 3 || passwords.stream().anyMatch(
+                p -> p.isBlank() || p.length() < 12 || p.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)) {
+            throw new IllegalStateException("Use distinct development passwords of 12 or more characters, up to 72 bytes");
+        }
         // ---- Users ----
         User teacher = userRepository.save(User.builder()
                 .email("teacher@college.edu")
-                .password(passwordEncoder.encode("1234"))
+                .password(passwordEncoder.encode(teacherPassword))
                 .name("Dr. Sarah Mitchell")
                 .role(Role.TEACHER)
                 .employeeId("EMP1001")
@@ -42,7 +53,7 @@ public class DataSeeder implements CommandLineRunner {
 
         User student = userRepository.save(User.builder()
                 .email("student@college.edu")
-                .password(passwordEncoder.encode("1234"))
+                .password(passwordEncoder.encode(studentPassword))
                 .name("John Doe")
                 .role(Role.STUDENT)
                 .rollNumber("CS2024001")
@@ -53,7 +64,7 @@ public class DataSeeder implements CommandLineRunner {
 
         User student2 = userRepository.save(User.builder()
                 .email("jane@college.edu")
-                .password(passwordEncoder.encode("1234"))
+                .password(passwordEncoder.encode(secondStudentPassword))
                 .name("Jane Smith")
                 .role(Role.STUDENT)
                 .rollNumber("CS2024002")

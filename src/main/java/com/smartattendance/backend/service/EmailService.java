@@ -29,10 +29,9 @@ public class EmailService {
             helper.setText(buildEmailBody(studentName, courseName, percentage), true);
 
             mailSender.send(message);
-            log.info("Low attendance email sent to {} for course {}", toEmail, courseName);
 
         } catch (MessagingException | org.springframework.mail.MailException e) {
-            log.error("Failed to send attendance email to {}: {}", toEmail, e.getMessage());
+            log.warn("Attendance email failed");
         }
     }
 
@@ -60,6 +59,6 @@ public class EmailService {
                   </div>
                 </body>
                 </html>
-                """.formatted(studentName, courseName, percentage);
+                """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(studentName), org.springframework.web.util.HtmlUtils.htmlEscape(courseName), percentage);
     }
 }

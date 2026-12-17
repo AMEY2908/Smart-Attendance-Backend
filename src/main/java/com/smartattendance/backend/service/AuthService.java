@@ -1,36 +1,44 @@
 package com.smartattendance.backend.service;
 
-import com.smartattendance.backend.dto.LoginRequest;
-import com.smartattendance.backend.dto.LoginResponse;
-import com.smartattendance.backend.dto.UserDto;
-import com.smartattendance.backend.model.User;
+import com.smartattendance.backend.dto.*;
+import com.smartattendance.backend.exception.UnauthorizedException;
 import com.smartattendance.backend.repository.UserRepository;
 import com.smartattendance.backend.security.JwtUtil;
-import lombok.RequiredArgsConstructor;
+import com.smartattendance.backend.security.SessionStore;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import java.util.UUID;
 
 @Service
-@RequiredArgsConstructor
 public class AuthService {
+    private final UserRepository users;
+    private final PasswordEncoder encoder;
+    private final JwtUtil jwt;
+    private final SessionStore sessions;
+    private final String dummyHash;
 
-    private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
-    private final JwtUtil jwtUtil;
+    public AuthService(UserRepository users, PasswordEncoder encoder, JwtUtil jwt, SessionStore sessions) {
+        this.users = users;
+        this.encoder = encoder;
+        this.jwt = jwt;
+        this.sessions = sessions;
+        dummyHash = encoder.encode(UUID.randomUUID().toString());
+    }
 
     public LoginResponse login(LoginRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("Invalid email or password"));
-
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new RuntimeException("Invalid email or password");
+        var user = users.findByEmail(request.getEmail()).orElse(null);
+        if (!encoder.matches(request.getPassword(), user == null ? dummyHash : user.getPassword()) || user == null) {
+            throw new UnauthorizedException("Invalid email or password");
         }
+        return response(sessions.start(user.getId()));
+    }
 
-        String token = jwtUtil.generateToken(user.getId(), user.getEmail(), user.getRole().name());
+    public LoginResponse refresh(String token) { return response(sessions.rotate(token)); }
+    public void logout(String token) { sessions.revoke(token); }
 
-        return LoginResponse.builder()
-                .token(token)
-                .user(UserDto.fromEntity(user))
-                .build();
+    private LoginResponse response(SessionStore.Session session) {
+        var user = users.findById(session.userId()).orElseThrow(() -> new UnauthorizedException("Please sign in again"));
+        return LoginResponse.builder().token(jwt.issue(user.getId(), session.id()))
+                .refreshToken(session.refreshToken()).user(UserDto.fromEntity(user)).build();
     }
 }

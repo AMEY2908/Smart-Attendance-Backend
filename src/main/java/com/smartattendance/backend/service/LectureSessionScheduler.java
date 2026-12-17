@@ -12,7 +12,7 @@ public class LectureSessionScheduler {
  @Scheduled(fixedDelay=5000)
  public void closeExpired() {
   for (var s : sessions.findByClosedAtIsNullAndClosesAtLessThanEqual(LocalDateTime.now())) {
-   try { service.close(s.getId()); } catch (RuntimeException e) { log.error("Could not close lecture {}",s.getId(),e); }
+   try { service.close(s.getId()); } catch (RuntimeException e) { log.error("Could not close lecture {}",s.getId()); }
   }
  }
 }

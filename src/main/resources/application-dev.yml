@@ -1,0 +1,10 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/smart_attendance}
+    username: ${DB_USERNAME:attendance_dev}
+  jpa:
+    hibernate:
+      ddl-auto: update
+  mail:
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}

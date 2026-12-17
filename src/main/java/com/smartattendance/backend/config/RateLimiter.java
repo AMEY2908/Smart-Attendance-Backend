@@ -1,28 +1,35 @@
 package com.smartattendance.backend.config;
 
-import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
-import io.github.bucket4j.Refill;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-
+import org.springframework.web.server.ResponseStatusException;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class RateLimiter {
+    private record Entry(Bucket bucket, long lastUsed) {}
+    private final Map<String, Entry> buckets = new HashMap<>();
+    private long nextCleanup;
 
-    private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
-
-    // 10 requests per minute per key (IP or userId)
-    public Bucket resolveBucket(String key) {
-        return buckets.computeIfAbsent(key, k -> {
-            Bandwidth limit = Bandwidth.classic(10, Refill.greedy(10, Duration.ofMinutes(1)));
-            return Bucket.builder().addLimit(limit).build();
-        });
+    public synchronized void check(String key, int perMinute) {
+        long now = System.currentTimeMillis();
+        if (now >= nextCleanup) {
+            buckets.values().removeIf(entry -> now - entry.lastUsed() > 120_000);
+            nextCleanup = now + 60_000;
+        }
+        Entry old = buckets.get(key);
+        if (old == null && buckets.size() >= 50_000) throw limited();
+        Bucket bucket = old == null ? Bucket.builder()
+                .addLimit(limit -> limit.capacity(perMinute).refillGreedy(perMinute, Duration.ofMinutes(1)))
+                .build() : old.bucket();
+        buckets.put(key, new Entry(bucket, now));
+        if (!bucket.tryConsume(1)) throw limited();
     }
 
-    public boolean tryConsume(String key) {
-        return resolveBucket(key).tryConsume(1);
+    private ResponseStatusException limited() {
+        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Try again later.");
     }
 }

@@ -27,6 +27,7 @@ public class QrController {
         lectures.findFirstByCourseIdAndClosedAtIsNull(courseId).ifPresent(s -> lectureService.close(s.getId()));
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('TEACHER')")
     @GetMapping("/course/{courseId}/active")
     public org.springframework.http.ResponseEntity<GenerateQrResponse> active(@PathVariable Long courseId) {
         return qrService.active(courseId).map(org.springframework.http.ResponseEntity::ok)

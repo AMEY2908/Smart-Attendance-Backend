@@ -1,53 +1,12 @@
-# Smart Attendance — Spring Boot Backend (PostgreSQL)
+# Smart Attendance backend
 
-KINDLY FOLLOW THIS 
+Use JDK 21 and PostgreSQL. Supply environment variables from a secret manager or the IDE run configuration. See `.env.example` for names. Spring does not read that file automatically.
 
-## 1. Prerequisites
-- JDK 17+
-- Maven 3.9+
-- PostgreSQL 14+ running locally (or remote)
+Development uses the dev profile. Only an empty development database with APP_SEED_ENABLED=true can receive demo users. Set three unique passwords for that run and then disable seeding. Reset or remove previously seeded users separately.
 
-## 2. Create the database
-```sql
-CREATE DATABASE smart_attendance;
-```
-Tables are auto-created/updated on startup (`spring.jpa.hibernate.ddl-auto: update`).
+Production defaults to schema validation. Apply to a backed-up v1.2 schema with Flyway enabled. A fresh database needs the v1.2 tables provisioned first. Terminate HTTPS at a trusted reverse proxy on the same host. Keep the application on loopback.
 
-## 3. Configure Connection
-
-The backend uses environment variables to manage database and authentication credentials.
-
-Configure the following variables in your IntelliJ run configuration:
-
-| Variable              | Description                                |
-|-----------------------|--------------------------------------------|
-| `DB_URL`              | PostgreSQL connection URL                  |
-| `DB_USERNAME`         | PostgreSQL username                        |
-| `DB_PASSWORD`         | PostgreSQL password                        |
-| `JWT_SECRET`          | JWT signing secret                         |
-| `MAIL_USERNAME`       | SMTP email address                         |
-| `MAIL_PASSWORD`       | SMTP application password                  |
-| `QR_VALIDITY_SECONDS` | QR session validity (default: 180 seconds) |
-
-Default database connection URL:
-
-`jdbc:postgresql://localhost:5432/smart_attendance`
-
-Never commit actual database passwords, JWT secrets or SMTP credentials to version control.
-## 4. Run
-```bash
-mvn spring-boot:run
-```
-Server starts on **http://localhost:8080**
-
-## 5. Demo accounts (auto-seeded on first run)
-| Role    | Email               | Password |
-|---------|---------------------|----------|
-| Student | student@college.edu | 1234     |
-| Teacher | teacher@college.edu | 1234     |
-
-data includes 3 courses (Android Development, Data Structures)
-both demo students are enrolled in, plus a welcome notification.
+Use a new 32-byte random signing secret encoded with standard Base64. The short-lived access JWT references an active database session. POST /api/auth/refresh rotates the opaque refresh token. POST /api/auth/logout invalidates the session. Both accept a JSON refreshToken field. Never put tokens in URLs or logs.
 
 ## 6. Key REST endpoints
 | Method | Path | Purpose |
@@ -55,49 +14,13 @@ both demo students are enrolled in, plus a welcome notification.
 | POST | `/api/auth/login` | Returns JWT + user profile |
 | GET | `/api/courses/student/{studentId}` | Student's enrolled courses |
 | GET | `/api/courses/teacher/{teacherId}` | Teacher's courses |
-| POST | `/api/qr/generate` | Teacher generates a 60s QR session token |
+| POST | `/api/qr/generate` | Teacher generates a temporary QR session token |
 | POST | `/api/qr/scan` | Student scans QR → marks attendance |
 | GET | `/api/attendance/history/{studentId}` | Attendance history |
 | GET | `/api/attendance/stats/{studentId}` | Per-course % + totals |
 | GET | `/api/attendance/course/{courseId}` | Teacher: attendance for a course |
 | GET | `/api/notifications/{userId}` | Notifications list |
 | PATCH | `/api/notifications/{userId}/read-all` | Mark all as read |
-
-## 7. Connecting the Android Application
-
-The recommended local development setup uses ADB reverse over USB.
-
-1. Start the PostgreSQL service.
-2. Run the Spring Boot backend in IntelliJ IDEA.
-3. Connect an Android device with USB debugging enabled.
-4. Execute the following commands:
-
-```
-adb devices
-adb reverse tcp:8080 tcp:8080
-adb reverse --list
-```
-
-Configure `BASE_URL` in `data/network/RetrofitClient.kt`:
-
-```kotlin
-private const val BASE_URL = "http://127.0.0.1:8080/"
-```
-
-The backend is restricted to localhost for local development.
-
-HTTP communication is intended for development only. Production deployment requires HTTPS and additional security hardening.
-
-## 8. Architecture notes
-- **JWT auth**: `/api/auth/login` issues a token; Android stores it in `RetrofitClient.authToken`
-  and it's attached to every request via an OkHttp interceptor.
-- **QR flow**: Teacher calls `/api/qr/generate` → gets a unique token (stored as a `QrSession`,
-  60s expiry) → encoded into a QR image. Student scans it with CameraX/ML Kit →
-  `/api/qr/scan` validates expiry + prevents duplicate check-ins → creates an `AttendanceRecord`
-  → triggers an `ATTENDANCE_MARKED` notification.
-- **Entities**: User, Course, Enrollment, AttendanceRecord, QrSession, Notification — all JPA
-  entities mapped to PostgreSQL tables automatically.
----
 
 ## What's New — v1.2.0
 

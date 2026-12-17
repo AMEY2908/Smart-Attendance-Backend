@@ -7,7 +7,6 @@ import com.smartattendance.backend.dto.ScanQrRequest;
 import com.smartattendance.backend.dto.ScanQrResponse;
 import com.smartattendance.backend.exception.DuplicateAttendanceException;
 import com.smartattendance.backend.exception.ResourceNotFoundException;
-import com.smartattendance.backend.exception.UnauthorizedException;
 import com.smartattendance.backend.model.*;
 import com.smartattendance.backend.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -17,13 +16,23 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.security.SecureRandom;
 import java.time.format.DateTimeFormatter;
-import java.util.UUID;
+import java.util.Base64;
 
 @Service
 @RequiredArgsConstructor
 public class QrService {
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private void checkFix(Double accuracy, Long time) {
+        long now = System.currentTimeMillis();
+        if (accuracy == null || !Double.isFinite(accuracy) || accuracy <= 0 || accuracy > 50
+                || time == null || time < now - 60000 || time > now + 10000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a recent precise location and check device time");
+        }
+    }
 
     private final QrSessionRepository qrSessionRepository;
     private final CourseRepository courseRepository;
@@ -47,8 +56,10 @@ public class QrService {
     public GenerateQrResponse generate(GenerateQrRequest request) {
         guard.self(request.getTeacherId());
         guard.teacherCourse(request.getCourseId());
+        rateLimiter.check("generate:" + request.getTeacherId(), 10);
+        checkFix(request.getAccuracyMeters(), request.getCapturedAtMs());
         if (!validLocation(request.getLatitude(), request.getLongitude())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valid teacher GPS location required");
-        if (geofenceRadiusMeters <= 0) throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid geofence configuration");
+        if (geofenceRadiusMeters <= 0 || validitySeconds <= 0 || validitySeconds > 900) throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid session configuration");
         Course course = courseRepository.lockById(request.getCourseId())
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found"));
 
@@ -64,9 +75,9 @@ public class QrService {
             lectureService.close(previous.get().getId());
         }
         LectureSession lecture = lectures.save(LectureSession.builder().course(course).openedAt(now).closesAt(expiresAt).build());
-        String token = UUID.randomUUID().toString().replace("-", "")
-                + ":" + course.getId()
-                + ":" + now.toEpochSecond(ZoneOffset.UTC);
+        byte[] random = new byte[32];
+        RANDOM.nextBytes(random);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
 
         QrSession session = QrSession.builder()
                 .token(token)
@@ -108,27 +119,28 @@ public class QrService {
     @org.springframework.transaction.annotation.Transactional
     public ScanQrResponse scan(ScanQrRequest request) {
         guard.self(request.getStudentId());
-        // Rate limit per student
-        String rateLimitKey = "scan:" + request.getStudentId();
-        if (!rateLimiter.tryConsume(rateLimitKey)) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Too many scan attempts. Please wait a moment.");
-        }
+        rateLimiter.check("scan:" + request.getStudentId(), 10);
+        checkFix(request.getAccuracyMeters(), request.getCapturedAtMs());
 
         QrSession session = qrSessionRepository.findByToken(request.getToken())
-                .orElseThrow(() -> new UnauthorizedException("Invalid QR code"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid QR code"));
 
-        if (session.getLectureSession() == null) throw new UnauthorizedException("Legacy QR expired; generate a new QR");
+        if (session.getLectureSession() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Legacy QR expired; generate a new QR");
         LectureSession lecture = lectures.lockById(session.getLectureSession().getId()).orElseThrow();
-        if (lecture.getClosedAt()!=null || !lecture.getClosesAt().isAfter(LocalDateTime.now())) throw new UnauthorizedException("Lecture closed");
-        if (!session.isActive() || session.getExpiresAt().isBefore(LocalDateTime.now())) {
-            throw new UnauthorizedException("This QR code has expired");
+        if (lecture.getClosedAt()!=null || !lecture.getClosesAt().isAfter(LocalDateTime.now())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Lecture closed");
+        if (!session.isActive() || !session.getExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This QR code has expired");
         }
 
         User student = userRepository.findById(request.getStudentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found"));
 
         Course course = session.getCourse();
+        if (!course.getId().equals(request.getCourseId())
+                || !course.getId().equals(lecture.getCourse().getId())
+                || course.getTeacher() == null || !course.getTeacher().getId().equals(session.getTeacher().getId())) {
+            throw new org.springframework.security.access.AccessDeniedException("Course mismatch");
+        }
         if (!enrollments.existsByStudentIdAndCourseId(student.getId(), course.getId())) throw new org.springframework.security.access.AccessDeniedException("Not enrolled");
         if (!validLocation(session.getCenterLatitude(), session.getCenterLongitude()) || session.getRadiusMeters() == null || session.getRadiusMeters() <= 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Old QR session: ask teacher to end it and generate a new QR");
         if (!validLocation(request.getLatitude(), request.getLongitude())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valid GPS location required");

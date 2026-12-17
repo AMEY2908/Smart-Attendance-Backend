@@ -17,7 +17,12 @@ public class CourseController {
 
     @GetMapping
     public List<CourseDto> getAllCourses() {
-        return courseService.getAllCourses();
+        var user = guard.current();
+        return switch (user.getRole()) {
+            case STUDENT -> courseService.getCoursesForStudent(user.getId());
+            case TEACHER -> courseService.getCoursesForTeacher(user.getId());
+            default -> throw new org.springframework.security.access.AccessDeniedException("Access denied");
+        };
     }
 
     @GetMapping("/{id}")
@@ -26,12 +31,14 @@ public class CourseController {
         return courseService.getCourse(id);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('STUDENT')")
     @GetMapping("/student/{studentId}")
     public List<CourseDto> getCoursesForStudent(@PathVariable Long studentId) {
         guard.self(studentId);
         return courseService.getCoursesForStudent(studentId);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('TEACHER')")
     @GetMapping("/teacher/{teacherId}")
     public List<CourseDto> getCoursesForTeacher(@PathVariable Long teacherId) {
         guard.self(teacherId);

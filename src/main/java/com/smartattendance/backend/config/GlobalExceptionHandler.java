@@ -50,15 +50,27 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> handleStatus(org.springframework.web.server.ResponseStatusException ex) { return build(HttpStatus.valueOf(ex.getStatusCode().value()), ex.getReason()); }
 
+    @ExceptionHandler({org.springframework.http.converter.HttpMessageNotReadableException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class})
+    public ResponseEntity<ErrorResponse> malformed(Exception ex) {
+        return build(HttpStatus.BAD_REQUEST, "Malformed request");
+    }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> conflict(Exception ex) {
+        return build(HttpStatus.CONFLICT, "Record conflict");
+    }
+
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ErrorResponse> handleRuntime(RuntimeException ex) {
-        log.error("Unhandled RuntimeException: {}", ex.getMessage(), ex);
+        log.error("Unhandled RuntimeException: {}", ex.getClass().getSimpleName());
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneric(Exception ex) {
-        log.error("Unhandled Exception: {}", ex.getMessage(), ex);
+        log.error("Unhandled Exception: {}", ex.getClass().getSimpleName());
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
     }
 

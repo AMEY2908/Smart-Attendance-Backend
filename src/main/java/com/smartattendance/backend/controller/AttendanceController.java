@@ -24,7 +24,7 @@ public class AttendanceController {
     private final AttendanceService attendanceService;
 
     @GetMapping("/history/{studentId}")
-    @PreAuthorize("hasRole('STUDENT') or hasRole('TEACHER')")
+    @PreAuthorize("hasRole('STUDENT')")
     public List<AttendanceRecordDto> getHistory(@PathVariable Long studentId) {
         guard.self(studentId);
         return attendanceService.getHistory(studentId);
@@ -38,7 +38,7 @@ public class AttendanceController {
     }
 
     @GetMapping("/stats/{studentId}")
-    @PreAuthorize("hasRole('STUDENT') or hasRole('TEACHER')")
+    @PreAuthorize("hasRole('STUDENT')")
     public AttendanceStatsDto getStats(@PathVariable Long studentId) {
         guard.self(studentId);
         return attendanceService.getStudentStats(studentId);

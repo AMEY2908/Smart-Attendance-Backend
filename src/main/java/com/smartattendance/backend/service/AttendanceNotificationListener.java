@@ -15,8 +15,8 @@ public class AttendanceNotificationListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAttendanceMarked(AttendanceMarkedEvent event) {
         try { worker.marked(event); }
-        catch (RuntimeException ex) { log.warn("Attendance notification failed", ex); }
+        catch (RuntimeException ex) { log.warn("Attendance notification failed"); }
         try { worker.lowAttendance(event); }
-        catch (RuntimeException ex) { log.warn("Low attendance notification failed", ex); }
+        catch (RuntimeException ex) { log.warn("Low attendance notification failed"); }
     }
 }

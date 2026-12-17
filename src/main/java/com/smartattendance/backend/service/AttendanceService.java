@@ -151,8 +151,6 @@ public class AttendanceService {
 
         if (percentage < LOW_ATTENDANCE_THRESHOLD && !notificationService.recentlyWarned(student, course)) {
             double rounded = Math.round(percentage * 10) / 10.0;
-            log.info("Low attendance: student={} course={} pct={}%",
-                    student.getEmail(), course.getName(), rounded);
 
             if (student.getEmail() != null && !student.getEmail().isBlank()) {
                 String email = student.getEmail();
@@ -162,7 +160,7 @@ public class AttendanceService {
                     new org.springframework.transaction.support.TransactionSynchronization() {
                         @Override public void afterCommit() {
                             try { emailService.sendLowAttendanceWarning(email, name, courseName, rounded); }
-                            catch (RuntimeException ex) { log.warn("Could not dispatch low attendance email", ex); }
+                            catch (RuntimeException ex) { log.warn("Could not dispatch low attendance email"); }
                         }
                     });
             }
@@ -173,7 +171,8 @@ public class AttendanceService {
 
     private String escapeCsv(String value) {
         if (value == null) return "";
-        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
+        if (value.stripLeading().matches("(?s)^[=+@-].*")) value = "'" + value;
+        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
             return "\"" + value.replace("\"", "\"\"") + "\"";
         }
         return value;

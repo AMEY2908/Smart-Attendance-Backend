@@ -11,8 +11,11 @@ public class GenerateQrRequest {
     @NotNull
     private Long teacherId;
 
+    @NotNull @jakarta.validation.constraints.Positive
+    private Double accuracyMeters;
     @NotNull
-    private Double latitude;
+    private Long capturedAtMs;
+    @NotNull private Double latitude;
 
     @NotNull
     private Double longitude;
