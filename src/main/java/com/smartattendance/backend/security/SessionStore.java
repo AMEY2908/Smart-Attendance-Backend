@@ -39,6 +39,13 @@ public class SessionStore {
         String id = UUID.randomUUID().toString();
         db.update("insert into auth_sessions(id, user_id, expires_at) values (?, ?, ?)",
                 id, userId, System.currentTimeMillis() + Duration.ofDays(7).toMillis());
+        String label = "Unknown device";
+        var context = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (context instanceof org.springframework.web.context.request.ServletRequestAttributes attrs) {
+            String value = attrs.getRequest().getHeader("X-Device-Label");
+            if (value != null && value.matches("[a-zA-Z0-9 ._()-]{1,96}") && !value.isBlank()) label = value.strip();
+        }
+        db.update("update auth_sessions set device_label=?, last_seen=? where id=?",label,System.currentTimeMillis(),id);
         return issue(id, userId);
     }
 
@@ -51,8 +58,11 @@ public class SessionStore {
     }
 
     public boolean active(String id, long userId) {
-        return db.queryForObject("select count(*) from auth_sessions where id=? and user_id=? and not revoked and expires_at>?",
+        boolean valid = db.queryForObject("select count(*) from auth_sessions where id=? and user_id=? and not revoked and expires_at>?",
                 Integer.class, id, userId, System.currentTimeMillis()) == 1;
+        long now=System.currentTimeMillis();
+        if(valid) db.update("update auth_sessions set last_seen=? where id=? and last_seen<? and not revoked",now,id,now-60000);
+        return valid;
     }
 
     // Keep consumed digests until absolute expiry. Reuse revokes the entire login.

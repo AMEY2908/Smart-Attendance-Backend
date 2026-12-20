@@ -38,6 +38,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 var user = users.findById(id).orElseThrow(() -> new JwtException("Inactive"));
                 var auth = new UsernamePasswordAuthenticationToken(user.getEmail(), null,
                         List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
+                auth.setDetails(claims.get("sid", String.class));
                 SecurityContextHolder.getContext().setAuthentication(auth);
             } catch (JwtException | IllegalArgumentException ex) {
                 response.setStatus(401);

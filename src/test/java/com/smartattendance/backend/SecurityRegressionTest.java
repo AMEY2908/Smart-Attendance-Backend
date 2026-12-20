@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.datasource.password=", "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
         "spring.flyway.enabled=false", "spring.sql.init.mode=always",
-        "spring.sql.init.schema-locations=classpath:db/migration/V2__auth_sessions.sql",
+        "spring.sql.init.schema-locations=classpath:db/migration/V2__auth_sessions.sql,classpath:db/migration/V5__devices.sql",
         "app.seed.enabled=false", "app.jwt.expiration-ms=600000"
 })
 @ActiveProfiles("dev")
@@ -189,5 +189,34 @@ class SecurityRegressionTest {
         assertEquals(2, records.findByCourseIdOrderByMarkedAtDesc(course.getId()).size());
         send(post("/api/qr/course/" + course.getId() + "/close"), teacherToken, null, 200);
         send(post("/api/qr/scan"), access(b), request, 400);
+    }
+
+    @Test void accountBoundariesAndRevocation() throws Exception {
+        var student = user(Role.STUDENT);
+        var current = access(student);
+        var other = sessions.start(student.getId());
+        var otherAccess = jwt.issue(student.getId(),other.id());
+        var unrelated = access(user(Role.STUDENT));
+        var devices = send(get("/api/account/devices"),current,null,200);
+        assertEquals(2,devices.size());
+        int marked = 0;
+        for (var device : devices) {
+            if (device.path("current").asBoolean()) marked++;
+            assertFalse(device.has("refreshToken"));
+        }
+        assertEquals(1,marked);
+        send(get("/api/account/overview"),current,null,403);
+        send(get("/api/account/overview"),access(user(Role.TEACHER)),null,403);
+        send(get("/api/desk/days"),access(user(Role.TEACHER)),null,403);
+        send(get("/api/desk/requests"),null,null,401);
+        send(delete("/api/account/devices/"+other.id()),unrelated,null,200);
+        send(get("/api/account/devices"),otherAccess,null,200);
+        send(delete("/api/account/devices/"+other.id()),current,null,200);
+        send(get("/api/account/devices"),otherAccess,null,401);
+        var third = access(student);
+        send(delete("/api/account/devices"),current,null,200);
+        send(get("/api/account/devices"),third,null,401);
+        assertEquals(1,send(get("/api/account/devices"),current,null,200).size());
+        send(get("/api/account/devices"),unrelated,null,200);
     }
 }
