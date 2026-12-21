@@ -18,6 +18,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class RequestController {
     private final AccessGuard guard;
+    private final com.smartattendance.backend.service.NotificationService notifications;
     private final JdbcTemplate db;
     private final RateLimiter limits;
 
@@ -88,6 +89,8 @@ public class RequestController {
             on conflict do nothing
             """,body.recordId(),uid,body.kind(),old,body.target(),body.reason().strip(),body.recordId(),leave);
         if(changed!=1) throw conflict();
+        db.queryForList("select c.teacher_id from courses c join attendance_records a on a.course_id=c.id where a.id=? and c.teacher_id is not null",
+            Long.class,body.recordId()).forEach(teacher -> notifications.requestUpdate(teacher,true));
     }
 
     @PostMapping("/requests/{id}")
@@ -108,6 +111,7 @@ public class RequestController {
             throw conflict();
         db.update("update attendance_requests set state=?,reply=?,reviewer_id=?,reviewed_at=current_timestamp where id=?",
             decision.approve()?"APPROVED":"REJECTED",decision.reply().strip(),uid,id);
+        notifications.requestUpdate(((Number)row.get("student_id")).longValue(),false);
     }
 
     private ResponseStatusException conflict() {

@@ -219,4 +219,24 @@ class SecurityRegressionTest {
         assertEquals(1,send(get("/api/account/devices"),current,null,200).size());
         send(get("/api/account/devices"),unrelated,null,200);
     }
+
+    @Test void campusPermissionsAndValidation() throws Exception {
+        String admin=access(user(Role.ADMIN));
+        String student=access(user(Role.STUDENT));
+        String teacher=access(user(Role.TEACHER));
+        var slot=Map.of("day","Monday","start","09:00","end","10:00","room","A2");
+        send(get("/api/admin"),null,null,401);
+        for(String token:List.of(student,teacher)) {
+            send(get("/api/admin"),token,null,403);
+            send(put("/api/insights/1/slot"),token,slot,403);
+            send(post("/api/admin/people/1/signout"),token,null,403);
+            send(put("/api/admin/courses/1/students/1"),token,null,403);
+            send(delete("/api/admin/courses/1/students/1"),token,null,403);
+        }
+        assertTrue(send(get("/api/admin"),admin,null,200).path("people").isArray());
+        send(post("/api/admin/people"),admin,Map.of("role","ADMIN","name","Example",
+            "email","example@example.org","password",password),400);
+        send(get("/api/insights?days=300"),student,null,400);
+        send(put("/api/insights/1/slot"),admin,Map.of("day","Monday","start","11:00","end","10:00","room","A2"),400);
+    }
 }

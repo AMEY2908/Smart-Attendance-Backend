@@ -19,6 +19,14 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
+    private final org.springframework.context.ApplicationEventPublisher events;
+
+    public void requestUpdate(long userId, boolean submitted) {
+        userRepository.findById(userId).ifPresent(user -> save(user,
+            submitted ? "Request received" : "Request reviewed",
+            submitted ? "Open Requests to review a new submission." : "Open Calendar and select Requests for the decision.",
+            NotificationType.GENERAL));
+    }
 
     public List<NotificationDto> getForUser(Long userId) {
         return notificationRepository.findByUserIdOrderByTimestampDesc(userId).stream()
@@ -71,5 +79,6 @@ public class NotificationService {
                         .isRead(false)
                         .build()
         );
+        events.publishEvent(new PushDelivery.Notice(user.getId()));
     }
 }

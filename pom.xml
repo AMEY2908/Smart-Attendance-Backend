@@ -13,7 +13,7 @@
 
     <groupId>com.smartattendance</groupId>
     <artifactId>backend</artifactId>
-    <version>1.4.0</version>
+    <version>1.5.0</version>
     <name>smart-attendance-backend</name>
     <description>Backend REST API for Smart Attendance Android app</description>
 
@@ -23,6 +23,11 @@
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>com.google.firebase</groupId>
+            <artifactId>firebase-admin</artifactId>
+            <version>9.4.3</version>
+        </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>
