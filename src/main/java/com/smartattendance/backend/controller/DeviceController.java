@@ -29,15 +29,19 @@ public class DeviceController {
     }
 
     @DeleteMapping("/devices/{id}")
+    @org.springframework.transaction.annotation.Transactional
     public void remove(@PathVariable UUID id,Authentication auth) {
-        db.update("update auth_sessions set revoked=true where user_id=? and id=? and id<>?",
-            guard.current().getId(),id.toString(),auth.getDetails());
+        long uid=guard.current().getId();
+        if(db.update("update auth_sessions set revoked=true where user_id=? and id=? and id<>? and not revoked",
+            uid,id.toString(),auth.getDetails())>0)db.update("insert into campus_log(actor,event,detail) values(?,'Session revoked','One device')",uid);
     }
 
     @DeleteMapping("/devices")
+    @org.springframework.transaction.annotation.Transactional
     public void others(Authentication auth) {
-        db.update("update auth_sessions set revoked=true where user_id=? and id<>?",
-            guard.current().getId(),auth.getDetails());
+        long uid=guard.current().getId();
+        int n=db.update("update auth_sessions set revoked=true where user_id=? and id<>? and not revoked",uid,auth.getDetails());
+        db.update("insert into campus_log(actor,event,detail) values(?,'Other sessions revoked',?)",uid,"Devices: "+n);
     }
 
     @GetMapping("/overview")

@@ -44,12 +44,15 @@ public class CampusController {
         return new Directory(
             db.query("select id,name,email,role from users where role in ('TEACHER','STUDENT') order by name,id",
                 (r,n)->new Person(r.getLong(1),r.getString(2),r.getString(3),r.getString(4))),
-            db.query("select id,code,name,teacher_id from courses order by code",
+            db.query("select id,code,name,teacher_id from courses where not archived order by code",
                 (r,n)->new Subject(r.getLong(1),r.getString(2),r.getString(3),r.getLong(4))),
             db.query("select course_id,student_id from enrollments",
                 (r,n)->new Membership(r.getLong(1),r.getLong(2))));
     }
 
+    private void log(String action,String detail){
+        db.update("insert into campus_log(actor,event,detail) values(?,?,?)",guard.current().getId(),action,detail);
+    }
     private void limit(){limiter.check("campus:"+guard.current().getId(),30);}
     private void changed(int count){
         if(count!=1) throw new ResponseStatusException(CONFLICT,"Already exists or selection changed");
@@ -67,24 +70,30 @@ public class CampusController {
             select ?,?,?,? where not exists(select 1 from users where lower(email)=?)
             on conflict do nothing
             """,body.name().strip(),email,body.role(),encoder.encode(body.password()),email));
+        log("Account created",body.role()+" #"+db.queryForObject("select id from users where email=?",Long.class,email));
     }
 
     @PutMapping("/people/{id}")
+    @Transactional
     public void rename(@PathVariable long id,@Valid @RequestBody Name body){
         limit();
         changed(db.update("update users set name=? where id=? and role in ('STUDENT','TEACHER')",body.name().strip(),id));
+        log("Account renamed","User "+id);
     }
 
     @PostMapping("/people/{id}/signout")
+    @Transactional
     public void signout(@PathVariable long id){
         limit();
         db.update("""
             update auth_sessions set revoked=true where user_id=?
             and exists(select 1 from users where id=? and role in ('STUDENT','TEACHER'))
             """,id,id);
+        log("Admin sign-out requested","User "+id);
     }
 
     @PostMapping("/courses")
+    @Transactional
     public void course(@Valid @RequestBody CourseInput body){
         limit();
         String code=body.code().toUpperCase(Locale.ROOT);
@@ -93,11 +102,12 @@ public class CampusController {
             select ?,?,id from users where id=? and role='TEACHER'
             and not exists(select 1 from courses where upper(code)=?) on conflict do nothing
             """,body.name().strip(),code,body.teacherId(),code));
+        log("Course created",code+" • teacher "+body.teacherId());
     }
 
     private void checkRoster(long course,long student){
         limit();
-        if(db.queryForList("select id from courses where id=? for update",Long.class,course).isEmpty()
+        if(db.queryForList("select id from courses where id=? and not archived for update",Long.class,course).isEmpty()
             || db.queryForList("select id from users where id=? and role='STUDENT'",Long.class,student).isEmpty())
             throw new ResponseStatusException(NOT_FOUND,"Unknown student or course");
         if(!db.queryForList("select id from lecture_sessions where course_id=? and closed_at is null",Long.class,course).isEmpty())
@@ -108,13 +118,13 @@ public class CampusController {
     @Transactional
     public void enroll(@PathVariable long course,@PathVariable long student){
         checkRoster(course,student);
-        db.update("insert into enrollments(course_id,student_id) values(?,?) on conflict do nothing",course,student);
+        if(db.update("insert into enrollments(course_id,student_id) values(?,?) on conflict do nothing",course,student)>0)log("Enrollment","Student "+student+" • course "+course);
     }
 
     @DeleteMapping("/courses/{course}/students/{student}")
     @Transactional
     public void remove(@PathVariable long course,@PathVariable long student){
         checkRoster(course,student);
-        db.update("delete from enrollments where course_id=? and student_id=?",course,student);
+        if(db.update("delete from enrollments where course_id=? and student_id=?",course,student)>0)log("Enrollment removed","Student "+student+" • course "+course);
     }
 }

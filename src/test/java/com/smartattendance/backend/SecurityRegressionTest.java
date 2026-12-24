@@ -31,8 +31,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.datasource.password=", "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
         "spring.flyway.enabled=false", "spring.sql.init.mode=always",
-        "spring.sql.init.schema-locations=classpath:db/migration/V2__auth_sessions.sql,classpath:db/migration/V5__devices.sql",
-        "app.seed.enabled=false", "app.jwt.expiration-ms=600000"
+        "spring.sql.init.schema-locations=classpath:db/migration/V2__auth_sessions.sql,classpath:db/migration/V5__devices.sql,classpath:audit-test.sql",
+        "app.agenda.enabled=false","app.seed.enabled=false", "app.jwt.expiration-ms=600000"
 })
 @ActiveProfiles("dev")
 @AutoConfigureMockMvc(printOnlyOnFailure = false, print = org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint.NONE)
@@ -238,5 +238,22 @@ class SecurityRegressionTest {
             "email","example@example.org","password",password),400);
         send(get("/api/insights?days=300"),student,null,400);
         send(put("/api/insights/1/slot"),admin,Map.of("day","Monday","start","11:00","end","10:00","room","A2"),400);
+    }
+
+    @Test void phaseSevenBoundaries() throws Exception {
+        String student=access(user(Role.STUDENT));
+        String teacher=access(user(Role.TEACHER));
+        send(get("/api/academic"),null,null,401);
+        for(String who:List.of(student,teacher)){
+            send(post("/api/academic/archive/1"),who,null,403);
+            send(delete("/api/academic/slot/1?course=1"),who,null,403);
+        }
+        send(post("/api/auth/recover"),null,Map.of("email","bad","code","12","password","bad"),400);
+        send(post("/api/account/password"),null,null,401);
+
+        send(get("/api/identity/audit"),teacher,null,403);
+        send(get("/api/identity/review/1"),student,null,403);
+        send(post("/api/identity/pass"),teacher,null,403);
+        send(post("/api/identity/verify"),student,Map.of("token","dummy"),403);
     }
 }

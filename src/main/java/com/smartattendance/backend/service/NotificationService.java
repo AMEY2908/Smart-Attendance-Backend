@@ -60,12 +60,16 @@ public class NotificationService {
                 "Your attendance in " + course.getName() + " is ", LocalDateTime.now().minusHours(24));
     }
 
-    public void notifyLowAttendance(User student, Course course, double percentage) {
+    public void notifyLowAttendance(User student, Course course, double percentage,int target) {
         save(student,
                 "⚠️ Low Attendance Alert",
                 "Your attendance in " + course.getName() + " is " + percentage
-                        + "%, below the required 75%. Please attend classes regularly.",
+                        + "%, below the required "+target+"%. Please attend classes regularly.",
                 NotificationType.LOW_ATTENDANCE);
+    }
+
+    public void bulletin(long userId,String title,String message){
+        userRepository.findById(userId).ifPresent(user->save(user,title,message,NotificationType.GENERAL));
     }
 
     private void save(User user, String title, String message, NotificationType type) {

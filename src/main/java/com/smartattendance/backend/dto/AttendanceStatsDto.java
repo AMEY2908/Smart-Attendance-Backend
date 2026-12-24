@@ -24,6 +24,7 @@ public class AttendanceStatsDto {
     @AllArgsConstructor
     public static class CourseAttendanceDto {
         private String courseName;
+        private int minimum;
         private long attended;
         private long total;
         private double percentage;

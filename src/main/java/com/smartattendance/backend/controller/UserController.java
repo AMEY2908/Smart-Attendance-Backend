@@ -26,6 +26,7 @@ public class UserController {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
     public UserDto updateProfile(@PathVariable Long id,

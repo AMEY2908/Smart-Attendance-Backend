@@ -25,8 +25,9 @@ public class AuthService {
         dummyHash = encoder.encode(UUID.randomUUID().toString());
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public LoginResponse login(LoginRequest request) {
-        var user = users.findByEmail(request.getEmail()).orElse(null);
+        var user = users.forLogin(request.getEmail()).orElseGet(()->users.forLogin(request.getEmail().toLowerCase(java.util.Locale.ROOT)).orElse(null));
         if (!encoder.matches(request.getPassword(), user == null ? dummyHash : user.getPassword()) || user == null) {
             throw new UnauthorizedException("Invalid email or password");
         }

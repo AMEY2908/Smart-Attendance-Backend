@@ -19,6 +19,7 @@ public class CourseService {
 
     public List<CourseDto> getAllCourses() {
         return courseRepository.findAll().stream()
+                 .filter(course -> !course.isArchived())
                 .map(CourseDto::fromEntity)
                 .toList();
     }
@@ -26,12 +27,14 @@ public class CourseService {
     public List<CourseDto> getCoursesForStudent(Long studentId) {
         return enrollmentRepository.findByStudentId(studentId).stream()
                 .map(Enrollment::getCourse)
+                 .filter(course -> !course.isArchived())
                 .map(CourseDto::fromEntity)
                 .toList();
     }
 
     public List<CourseDto> getCoursesForTeacher(Long teacherId) {
         return courseRepository.findByTeacherId(teacherId).stream()
+                 .filter(course -> !course.isArchived())
                 .map(CourseDto::fromEntity)
                 .toList();
     }

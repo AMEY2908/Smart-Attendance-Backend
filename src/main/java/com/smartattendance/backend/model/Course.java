@@ -38,6 +38,7 @@ public class Course {
     private String endTime;     // "10:30"
     private String roomNumber;
     private String building;
+    private boolean archived;
 
     private Double roomLatitude;
     private Double roomLongitude;

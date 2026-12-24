@@ -19,14 +19,14 @@ public class EmailService {
 
     @Async
     public void sendLowAttendanceWarning(String toEmail, String studentName,
-                                          String courseName, double percentage) {
+                                          String courseName, double percentage,int target) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setTo(toEmail);
             helper.setSubject("⚠️ Low Attendance Alert – " + courseName);
-            helper.setText(buildEmailBody(studentName, courseName, percentage), true);
+            helper.setText(buildEmailBody(studentName, courseName, percentage,target), true);
 
             mailSender.send(message);
 
@@ -35,7 +35,7 @@ public class EmailService {
         }
     }
 
-    private String buildEmailBody(String studentName, String courseName, double percentage) {
+    private String buildEmailBody(String studentName, String courseName, double percentage,int target) {
         return """
                 <!DOCTYPE html>
                 <html>
@@ -50,7 +50,7 @@ public class EmailService {
                       <p style="margin: 0; font-size: 18px;">
                         Current Attendance: <strong style="color: #d32f2f;">%.1f%%</strong>
                       </p>
-                      <p style="margin: 4px 0 0; color: #666;">Minimum Required: <strong>75%%</strong></p>
+                      <p style="margin: 4px 0 0; color: #666;">Minimum Required: <strong>%d%%</strong></p>
                     </div>
                     <p>Please ensure regular attendance to avoid academic consequences.</p>
                     <p style="color: #999; font-size: 12px; margin-top: 24px;">
@@ -59,6 +59,6 @@ public class EmailService {
                   </div>
                 </body>
                 </html>
-                """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(studentName), org.springframework.web.util.HtmlUtils.htmlEscape(courseName), percentage);
+                """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(studentName), org.springframework.web.util.HtmlUtils.htmlEscape(courseName), percentage,target);
     }
 }

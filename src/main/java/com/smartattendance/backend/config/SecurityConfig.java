@@ -40,7 +40,7 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/actuator/health").permitAll()
+                .requestMatchers("/api/auth/code", "/api/auth/recover", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/actuator/health").permitAll()
                 .requestMatchers("/api/qr/generate").hasRole("TEACHER")
                 .requestMatchers("/api/qr/scan").hasRole("STUDENT")
                 .anyRequest().authenticated()

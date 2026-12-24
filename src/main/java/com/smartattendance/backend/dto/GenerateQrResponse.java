@@ -13,5 +13,6 @@ import lombok.NoArgsConstructor;
 public class GenerateQrResponse {
     private String token;       // raw string to encode into the QR image
     private long expiresInSeconds;
+    private long rotatesInMs;
     private String expiresAt;
 }

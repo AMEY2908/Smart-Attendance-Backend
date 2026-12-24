@@ -24,7 +24,16 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AttendanceService {
 
-    private static final double LOW_ATTENDANCE_THRESHOLD = 75.0;
+    private final org.springframework.jdbc.core.JdbcTemplate db;
+
+    private long[] score(long student,long course) {
+        return db.queryForObject("select attended,total,minimum from student_rates where student_id=? and course_id=?",
+            (r,i)->new long[]{r.getLong(1),r.getLong(2),r.getLong(3)},student,course);
+    }
+    private long[] dayScore(long course,java.time.LocalDate date) {
+        return db.queryForObject("select count(*) filter(where credit),count(*) from scored where course_id=? and held::date=?",
+             (r,i)->new long[]{r.getLong(1),r.getLong(2)},course,date);
+    }
 
     private final AttendanceRecordRepository attendanceRecordRepository;
     private final EnrollmentRepository enrollmentRepository;
@@ -50,12 +59,12 @@ public class AttendanceService {
         var weekly = new java.util.ArrayList<com.smartattendance.backend.dto.CourseStatsDto.DayStats>();
         for (int i = 0; i < 7; i++) {
             var day = start.plusDays(i);
-            var closedIds = sessions.stream().filter(s -> s.getClosedAt() != null && s.getOpenedAt().toLocalDate().equals(day)).map(s -> s.getId()).collect(java.util.stream.Collectors.toSet());
-            var daily = rows.stream().filter(r -> closedIds.contains(r.getLectureSession().getId())).toList();
-            long attended = daily.stream().filter(r -> r.getStatus() == AttendanceStatus.PRESENT || r.getStatus() == AttendanceStatus.LATE).count();
-            weekly.add(new com.smartattendance.backend.dto.CourseStatsDto.DayStats(day.toString(), attended, daily.size(), rate(attended, daily.size())));
+            var counts=dayScore(courseId,day);
+            weekly.add(new com.smartattendance.backend.dto.CourseStatsDto.DayStats(day.toString(), counts[0], counts[1], rate(counts[0], counts[1])));
         }
-        return new com.smartattendance.backend.dto.CourseStatsDto(enrolled.size(), today.toString(), latest == null ? null : latest.getId(), open, present, absent, late, latest == null || !open ? 0 : enrolled.size() - markedEnrolled, latest == null || open ? null : rate(present + late, current.size()), weekly);
+        var last=latest==null || open? null : db.queryForObject("select count(*) filter(where credit),count(*) from scored where lecture_session_id=?",
+            (r,i)->rate(r.getLong(1),r.getLong(2)),latest.getId());
+        return new com.smartattendance.backend.dto.CourseStatsDto(enrolled.size(), today.toString(), latest == null ? null : latest.getId(), open, present, absent, late, latest == null || !open ? 0 : enrolled.size() - markedEnrolled, last, weekly);
     }
 
     private Double rate(long attended, long total) {
@@ -76,6 +85,7 @@ public class AttendanceService {
                 .toList();
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public AttendanceStatsDto getStudentStats(Long studentId) {
         List<Enrollment> enrollments = enrollmentRepository.findByStudentId(studentId);
 
@@ -85,14 +95,13 @@ public class AttendanceService {
 
         for (Enrollment e : enrollments) {
             Course course = e.getCourse();
-            long attended = attendanceRecordRepository.countByStudentIdAndCourseIdAndStatus(
-                    studentId, course.getId(), AttendanceStatus.PRESENT);
-            long total = attendanceRecordRepository.countByStudentIdAndCourseId(studentId, course.getId());
-
+            if(course.isArchived()) continue;
+            var scores=score(studentId,course.getId());
+            long attended=scores[0],total=scores[1];
             double pct = total == 0 ? 0.0 : (attended * 100.0) / total;
 
             perCourse.add(AttendanceStatsDto.CourseAttendanceDto.builder()
-                    .courseName(course.getName())
+                    .courseName(course.getName()).minimum((int)scores[2])
                     .attended(attended)
                     .total(total)
                     .percentage(Math.round(pct * 10) / 10.0)
@@ -113,10 +122,16 @@ public class AttendanceService {
                 .build();
     }
 
+    private final com.smartattendance.backend.security.AccessGuard guard;
+    @org.springframework.transaction.annotation.Transactional
     public AttendanceRecordDto updateStatus(Long recordId, ManualAttendanceRequest request) {
         var record = attendanceRecordRepository.findById(recordId)
                 .orElseThrow(() -> new ResourceNotFoundException("Attendance record not found"));
 
+        if(record.getCourse().isArchived()) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Course archived");
+        var before=db.queryForObject("select a.status from attendance_records a join courses c on c.id=a.course_id where a.id=? and not c.archived for update of a,c",String.class,recordId);
+        db.update("insert into campus_log(actor,event,detail) values(?,?,?)",guard.current().getId(),"Attendance edited",
+            "Record "+recordId+" • "+before+" → "+request.getStatus());
         record.setStatus(request.getStatus());
         attendanceRecordRepository.save(record);
         return AttendanceRecordDto.fromEntity(record);
@@ -140,16 +155,15 @@ public class AttendanceService {
     }
 
     public void checkAndNotifyLowAttendance(User student, Course course) {
-        long attended = attendanceRecordRepository.countByStudentIdAndCourseIdAndStatus(
-                student.getId(), course.getId(), AttendanceStatus.PRESENT);
-        long total = attendanceRecordRepository.countByStudentIdAndCourseId(
-                student.getId(), course.getId());
-
+        if(course.isArchived()) return;
+        var scores=score(student.getId(),course.getId());
+        long attended=scores[0],total=scores[1];
+        int target=(int)scores[2];
         if (total == 0) return;
 
         double percentage = (attended * 100.0) / total;
 
-        if (percentage < LOW_ATTENDANCE_THRESHOLD && !notificationService.recentlyWarned(student, course)) {
+        if (percentage < target && !notificationService.recentlyWarned(student, course)) {
             double rounded = Math.round(percentage * 10) / 10.0;
 
             if (student.getEmail() != null && !student.getEmail().isBlank()) {
@@ -159,13 +173,13 @@ public class AttendanceService {
                 org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
                     new org.springframework.transaction.support.TransactionSynchronization() {
                         @Override public void afterCommit() {
-                            try { emailService.sendLowAttendanceWarning(email, name, courseName, rounded); }
+                            try { emailService.sendLowAttendanceWarning(email, name, courseName, rounded,target); }
                             catch (RuntimeException ex) { log.warn("Could not dispatch low attendance email"); }
                         }
                     });
             }
 
-            notificationService.notifyLowAttendance(student, course, rounded);
+            notificationService.notifyLowAttendance(student, course, rounded,target);
         }
     }
 

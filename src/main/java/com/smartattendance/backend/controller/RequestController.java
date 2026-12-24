@@ -72,10 +72,10 @@ public class RequestController {
         long uid=guard.current().getId();
         limits.check("desk:"+uid,12);
         var rows=db.queryForList("""
-            select a.status from attendance_records a left join lecture_sessions l on l.id=a.lecture_session_id
+            select a.status from attendance_records a join courses live on live.id=a.course_id and not live.archived left join lecture_sessions l on l.id=a.lecture_session_id
             where a.id=? and a.student_id=? and (l.id is null or l.closed_at is not null)
             and exists(select 1 from enrollments e where e.course_id=a.course_id and e.student_id=a.student_id)
-            for update of a
+            for update of a,live
             """,String.class,body.recordId(),uid);
         if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Unavailable record");
         String old=rows.getFirst();
@@ -111,6 +111,9 @@ public class RequestController {
             throw conflict();
         db.update("update attendance_requests set state=?,reply=?,reviewer_id=?,reviewed_at=current_timestamp where id=?",
             decision.approve()?"APPROVED":"REJECTED",decision.reply().strip(),uid,id);
+        db.update("insert into campus_log(actor,event,detail) values(?,?,?)",uid,
+            row.get("kind")+(decision.approve()?" approved":" rejected"),
+            "Record "+row.get("record_id")+" • "+row.get("original_status")+" → "+row.get(decision.approve()?"requested_status":"original_status"));
         notifications.requestUpdate(((Number)row.get("student_id")).longValue(),false);
     }
 

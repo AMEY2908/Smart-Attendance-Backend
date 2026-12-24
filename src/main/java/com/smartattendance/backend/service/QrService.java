@@ -63,6 +63,7 @@ public class QrService {
         Course course = courseRepository.lockById(request.getCourseId())
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found"));
 
+        if(course.isArchived()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Course archived");
         User teacher = userRepository.findById(request.getTeacherId())
                 .orElseThrow(() -> new ResourceNotFoundException("Teacher not found"));
 
@@ -94,11 +95,22 @@ public class QrService {
 
         qrSessionRepository.save(session);
 
-        return GenerateQrResponse.builder()
-                .token(token)
-                .expiresInSeconds(validitySeconds)
-                .expiresAt(expiresAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
-                .build();
+        return frame(session,now);
+    }
+
+    // A fresh random secret stays on the server. Only the current 20 s frame is accepted.
+    private GenerateQrResponse frame(QrSession s, LocalDateTime now) {
+        long age = java.time.Duration.between(s.getCreatedAt(),now).toMillis();
+        long left = java.time.Duration.between(now,s.getExpiresAt()).toMillis();
+        if (age<0 || left<=0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Expired QR");
+        try {
+            var mac=javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(Base64.getUrlDecoder().decode(s.getToken()),"HmacSHA256"));
+            var data=java.nio.ByteBuffer.allocate(16).putLong(s.getLectureSession().getId()).putLong(age/20000).array();
+            String text=s.getId()+"."+Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(data));
+            return GenerateQrResponse.builder().token(text).rotatesInMs(Math.min(left,20000-age%20000))
+                .expiresInSeconds((left+999)/1000).expiresAt(s.getExpiresAt().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)).build();
+        } catch(java.security.GeneralSecurityException e) {throw new IllegalStateException(e);}
     }
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
@@ -109,9 +121,7 @@ public class QrService {
             .filter(s -> s.getLectureSession() != null && s.getLectureSession().getClosedAt() == null
                 && s.getLectureSession().getClosesAt().isAfter(now) && s.getExpiresAt().isAfter(now)
                 && validLocation(s.getCenterLatitude(), s.getCenterLongitude()) && s.getRadiusMeters() != null && s.getRadiusMeters() > 0)
-            .map(s -> GenerateQrResponse.builder().token(s.getToken())
-                .expiresAt(s.getExpiresAt().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
-                .expiresInSeconds(Math.max(1, (java.time.Duration.between(now, s.getExpiresAt()).toMillis()+999)/1000)).build());
+            .map(s -> frame(s,now));
     }
 
     private boolean validLocation(Double lat, Double lon) { return lat != null && lon != null && Double.isFinite(lat) && Double.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180; }
@@ -122,12 +132,22 @@ public class QrService {
         rateLimiter.check("scan:" + request.getStudentId(), 10);
         checkFix(request.getAccuracyMeters(), request.getCapturedAtMs());
 
-        QrSession session = qrSessionRepository.findByToken(request.getToken())
+        String text=request.getToken();
+        int split=text.indexOf('.');
+        long key;
+        try { key=Long.parseLong(text.substring(0,split)); }
+        catch (IllegalArgumentException | IndexOutOfBoundsException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid QR");
+        }
+        QrSession session = qrSessionRepository.findById(key)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid QR code"));
 
         if (session.getLectureSession() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Legacy QR expired; generate a new QR");
         LectureSession lecture = lectures.lockById(session.getLectureSession().getId()).orElseThrow();
         if (lecture.getClosedAt()!=null || !lecture.getClosesAt().isAfter(LocalDateTime.now())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Lecture closed");
+        if (!java.security.MessageDigest.isEqual(text.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                frame(session,LocalDateTime.now()).getToken().getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Code changed. Scan the current QR.");
         if (!session.isActive() || !session.getExpiresAt().isAfter(LocalDateTime.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This QR code has expired");
         }
