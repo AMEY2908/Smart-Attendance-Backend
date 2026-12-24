@@ -1,97 +1,331 @@
-# Smart Attendance backend
+# Smart Attendance Backend
 
-Use JDK 21 and PostgreSQL. Supply environment variables from a secret manager or the IDE run configuration. See `.env.example` for names. Spring does not read that file automatically.
+![Version](https://img.shields.io/badge/Version-1.6.0-blue)
+![Java](https://img.shields.io/badge/Java-21-orange)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.9-green)
+![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-336791)
+![Spring Security](https://img.shields.io/badge/Security-Spring%20Security-green)
 
-Development uses the dev profile. Only an empty development database with APP_SEED_ENABLED=true can receive demo users. Set three unique passwords for that run and then disable seeding. Reset or remove previously seeded users separately.
+A Spring Boot REST API powering the Smart Attendance Android application.
 
-Production defaults to schema validation. Apply to a backed-up v1.2 schema with Flyway enabled. A fresh database needs the v1.2 tables provisioned first. Terminate HTTPS at a trusted reverse proxy on the same host. Keep the application on loopback.
+The backend manages authentication, authorization, QR attendance verification, academic scheduling, student identities, notifications and attendance analytics.
 
-Use a new 32-byte random signing secret encoded with standard Base64. The short-lived access JWT references an active database session. POST /api/auth/refresh rotates the opaque refresh token. POST /api/auth/logout invalidates the session. Both accept a JSON refreshToken field. Never put tokens in URLs or logs.
+## Core Features
 
-## 6. Key REST endpoints
-| Method | Path | Purpose |
+### Authentication and Security
+
+- JWT-based authentication
+- Short-lived access tokens
+- Refresh-token rotation and revocation
+- BCrypt password hashing
+- Role-based access control
+- Active device session management
+- Email-based password recovery
+- API rate limiting
+- Request validation
+- Centralized exception handling
+- Environment-based configuration
+
+### Attendance Management
+
+- Dynamic QR code generation
+- Automatic QR rotation every 20 seconds
+- Server-side GPS proximity verification
+- Course enrollment validation
+- Location accuracy and timestamp verification
+- Duplicate attendance prevention
+- Automatic absence marking
+- Manual attendance corrections
+- Medical leave management
+- Attendance history and statistics
+
+### Academic Management
+
+- Academic year and semester management
+- Course and enrollment management
+- Batch and section assignment
+- Bulk student enrollment
+- Student promotion
+- Weekly timetable management
+- Holiday and class cancellation management
+- Course-specific attendance policies
+- Course archiving
+
+### Digital Identity
+
+- Student profile photo submission
+- Administrator-issued digital student IDs
+- Single-use QR verification
+- Card validity management
+- Administrative audit history
+
+### Analytics and Notifications
+
+- Attendance percentage calculations
+- Course-wise attendance insights
+- Monthly attendance trends
+- Absence streak analysis
+- Low attendance alerts
+- Scheduled class reminders
+- Weekly attendance summaries
+- Firebase Cloud Messaging
+- SMTP email notifications
+
+## Technology Stack
+
+| Category | Technology |
+|---|---|
+| Language | Java 21 |
+| Framework | Spring Boot 3.5.9 |
+| Security | Spring Security, JWT |
+| Database | PostgreSQL |
+| ORM | Spring Data JPA, Hibernate |
+| Database Access | JDBC |
+| Database Migration | Flyway |
+| Build Tool | Maven |
+| Email | Spring Boot Mail |
+| Push Notifications | Firebase Admin SDK |
+| Testing | JUnit, Spring Boot Test, H2 |
+
+## Architecture
+
+```text
+Android Application
+        |
+REST API Controllers
+        |
+Spring Security / JWT Authentication
+        |
+Business Logic and Services
+        |
+JPA Repositories / JDBC
+        |
+PostgreSQL
+```
+
+## Attendance Verification
+
+The backend independently verifies attendance requests using the following checks.
+
+- Authenticated student identity
+- Active lecture session
+- Current rotating QR token
+- Course enrollment
+- Valid geographic coordinates
+- Location accuracy and freshness
+- Distance from the teacher
+- Existing attendance record
+
+PostgreSQL enforces one attendance record per student per lecture.
+
+| Configuration | Default |
+|---|---|
+| QR rotation | 20 seconds |
+| Attendance duration | 180 seconds |
+| Geofence radius | 100 metres |
+| Maximum location accuracy value | 50 metres |
+| Maximum location age | 60 seconds |
+| JWT access-token lifetime | 10 minutes |
+| Password recovery code | 8 digits |
+| Recovery code validity | 10 minutes |
+| Digital ID verification validity | 60 seconds |
+
+## Getting Started
+
+### Prerequisites
+
+- Java 21
+- Maven
+- PostgreSQL
+- IntelliJ IDEA or another Java IDE
+
+### Clone the Repository
+
+```bash
+git clone https://github.com/AMEY2908/Smart-Attendance-Backend.git
+cd Smart-Attendance-Backend
+```
+
+### Database Setup
+
+The current Flyway migrations require the original Smart Attendance database schema.
+
+Use an existing compatible database or restore a compatible backup before starting the application. A completely empty database requires the original baseline schema.
+
+Back up existing databases before applying migrations.
+
+### Environment Variables
+
+Configure these variables in IntelliJ Run Configurations or your operating system environment.
+
+| Variable | Description |
+|---|---|
+| SPRING_PROFILES_ACTIVE | Use `dev` for local development |
+| DB_URL | PostgreSQL JDBC connection URL |
+| DB_USERNAME | Database application user |
+| DB_PASSWORD | Database password |
+| JWT_SECRET | Base64-encoded 32-byte random signing key |
+| JWT_EXPIRY_MS | Access-token lifetime in milliseconds |
+| MAIL_USERNAME | SMTP email account |
+| MAIL_PASSWORD | SMTP credential |
+| PORT | Backend port, default 8080 |
+| QR_VALIDITY_SECONDS | Attendance window duration |
+| GEOFENCE_RADIUS_METERS | Attendance verification radius |
+| APP_PUSH_ENABLED | Enable Firebase push delivery |
+| FIREBASE_PROJECT_ID | Firebase project identifier |
+| GOOGLE_APPLICATION_CREDENTIALS | Private service account file path |
+| APP_AGENDA_ENABLED | Enable scheduled class reminders |
+
+The default Spring profile is `prod`. Production requires SMTP credentials and a database password of at least 16 characters.
+
+The development profile can start without SMTP credentials.
+
+### Firebase Integration
+
+1. Create a Firebase project.
+2. Enable Firebase Cloud Messaging API v1.
+3. Configure Firebase Application Default Credentials.
+4. Set `FIREBASE_PROJECT_ID`.
+5. Set `APP_PUSH_ENABLED=true`.
+
+For local development, keep the service account JSON file outside the repository and configure `GOOGLE_APPLICATION_CREDENTIALS` with its absolute path.
+
+Never commit private keys, database passwords, JWT secrets or database backups.
+
+### Start the Application
+
+```bash
+mvn spring-boot:run
+```
+
+Alternatively, run `SmartAttendanceApplication` from IntelliJ IDEA.
+
+Default local server address:
+
+```text
+http://127.0.0.1:8080
+```
+
+## Database Migrations
+
+Flyway manages incremental database schema updates.
+
+| Migration | Description |
+|---|---|
+| V1 | Low attendance notification support |
+| V2 | Authentication sessions |
+| V3 | Unique lecture attendance |
+| V4 | Attendance requests |
+| V5 | Device sessions |
+| V6 | Push notification devices |
+| V7 | Academic management and attendance policies |
+| V8 | Campus identity and digital student IDs |
+
+Verify migration status using PostgreSQL.
+
+```sql
+SELECT version, description, success
+FROM flyway_schema_history
+ORDER BY installed_rank;
+```
+
+## Key REST API Endpoints
+
+### Authentication
+
+| Method | Endpoint | Purpose |
 |---|---|---|
-| POST | `/api/auth/login` | Returns JWT + user profile |
-| GET | `/api/courses/student/{studentId}` | Student's enrolled courses |
-| GET | `/api/courses/teacher/{teacherId}` | Teacher's courses |
-| POST | `/api/qr/generate` | Teacher generates a temporary QR session token |
-| POST | `/api/qr/scan` | Student scans QR → marks attendance |
+| POST | `/api/auth/login` | User authentication |
+| POST | `/api/auth/refresh` | Refresh authentication tokens |
+| POST | `/api/auth/logout` | Revoke session |
+| POST | `/api/auth/code` | Request email verification code |
+| POST | `/api/auth/recover` | Recover or activate account |
+| POST | `/api/account/password` | Change password |
+| GET | `/api/account/devices` | List active sessions |
+
+### Attendance
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/qr/generate` | Generate attendance QR |
+| POST | `/api/qr/scan` | Mark attendance |
+| GET | `/api/qr/course/{courseId}/active` | Retrieve active QR |
+| POST | `/api/qr/course/{courseId}/close` | Close attendance |
 | GET | `/api/attendance/history/{studentId}` | Attendance history |
-| GET | `/api/attendance/stats/{studentId}` | Per-course % + totals |
-| GET | `/api/attendance/course/{courseId}` | Teacher: attendance for a course |
-| GET | `/api/notifications/{userId}` | Notifications list |
-| PATCH | `/api/notifications/{userId}/read-all` | Mark all as read |
+| GET | `/api/attendance/stats/{studentId}` | Attendance statistics |
+| GET | `/api/attendance/course/{courseId}/export` | Export CSV |
+| PATCH | `/api/attendance/{recordId}/status` | Update attendance |
 
-## What's New — v1.2.0
+### Academic and Campus Management
 
-### Dynamic Geofencing
-- Teacher GPS coordinates captured during QR session generation.
-- Session-specific geofence coordinates and radius stored in PostgreSQL.
-- Configurable attendance radius with a default of 100 meters.
-- Server-side distance calculation using the Haversine formula.
-- Validation of student and teacher GPS coordinates.
-- Attendance rejection when a student is outside the configured attendance area.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/admin` | Campus directory |
+| POST | `/api/admin/people` | Create user |
+| POST | `/api/admin/courses` | Create course |
+| GET | `/api/academic` | Academic dashboard |
+| POST | `/api/academic/import` | Import student roster |
+| POST | `/api/academic/promote` | Update student placement |
+| POST | `/api/academic/slot` | Schedule a class |
+| POST | `/api/academic/holiday` | Manage holidays |
+| GET | `/api/desk/requests` | Retrieve attendance requests |
+| POST | `/api/desk/requests` | Submit attendance request |
 
-### Attendance Reliability
-- Event-driven attendance notification handling.
-- Notification processing after successful attendance transactions.
-- Separate transactions for attendance notification processing.
-- Improved exception handling to prevent notification failures from rolling back attendance records.
+### Identity and Analytics
 
-### Notification and Email Improvements
-- 24-hour cooldown for low-attendance warnings.
-- Email dispatch after successful notification transaction commits.
-- Improved SMTP configuration and exception handling.
-- QR notification messages aligned with configurable session expiration.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/identity/photo` | Submit profile photo |
+| POST | `/api/identity/issue/{id}` | Issue student ID |
+| POST | `/api/identity/pass` | Generate verification code |
+| POST | `/api/identity/verify` | Verify student identity |
+| GET | `/api/identity/audit` | Search audit history |
+| GET | `/api/insights?days=30` | Attendance insights |
+| GET | `/api/trends?month=2026-12` | Monthly attendance trends |
 
-### Database Management
-- Flyway integration for version-controlled database migrations.
-- PostgreSQL migration support.
-- Baseline support for existing database installations.
-- Migration to repair the low-attendance notification constraint.
-- Hibernate schema management retained for the remaining database schema.
+Protected endpoints require a valid bearer access token and the appropriate role or resource permissions.
 
-### QR Session Management
-- Configurable QR validity with a default of 180 seconds.
-- Improved active QR session validation.
-- Session-specific location verification.
-- Improved attendance error responses.
+## Attendance Policies
 
-**Release Status:** Development milestone. Demo accounts are intended for local testing only. GPS verification is not resistant to all location spoofing techniques.
+The default minimum attendance requirement is 75%.
 
----
+Administrators can configure course-specific policies for minimum attendance, late arrival credit and approved medical leave exclusions.
 
-## What's New — v1.1.0
+Attendance statistics use the applicable course policy while retaining the original attendance records.
 
-### Lecture Session Management
-- Dedicated lecture session management.
-- Automatic attendance session expiration.
-- Scheduled session monitoring.
-- Automatic marking of absent students when sessions close.
+## Testing
 
-### QR Attendance
-- Active QR session retrieval API.
-- Improved QR session lifecycle management.
-- Prevention of duplicate active sessions.
-- Manual attendance session termination.
+Run the automated test suite.
 
-### Attendance Statistics
-- Course-wise attendance statistics API.
-- Present and absent student counts.
-- Attendance percentage calculation.
-- Improved attendance repository queries.
+```bash
+mvn test
+```
 
-### Security
-- Centralized access control using AccessGuard.
-- Improved endpoint authorization.
-- Enhanced global exception handling.
-- Environment-based credential management.
-- Localhost-only binding for local development.
+Additional integration testing should cover PostgreSQL migrations, concurrent attendance scans, authorization, session revocation, Firebase delivery and email recovery.
 
-### Profile Management
-- Teacher department modification support.
-- Updated profile management API.
+## Version History
+
+| Version | Major Updates |
+|---|---|
+| v1.0.0 | Core REST API and attendance management |
+| v1.1.0 | Lecture session management |
+| v1.2.0 | Attendance reliability and database improvements |
+| v1.4.0 | Authentication security, device sessions and attendance requests |
+| v1.5.0 | Campus administration, analytics and Firebase integration |
+| v1.6.0 | Academic management, dynamic QR rotation, digital identity and password recovery |
+
+## Project Status
+
+Current version — **v1.6.0**
+
+Active development. A comprehensive security assessment is planned before the stable release.
 
 ## Android Application
 
 [Smart Attendance System](https://github.com/AMEY2908/Smart-Attendance-System)
+
+## Developer
+
+**Amey Verma**
+
+[GitHub Profile](https://github.com/AMEY2908)
