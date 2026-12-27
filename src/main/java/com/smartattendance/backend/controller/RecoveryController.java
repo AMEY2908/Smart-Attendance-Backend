@@ -26,6 +26,8 @@ public class RecoveryController {
     private final RateLimiter limits;
     private final PasswordEncoder encoder;
     private final SecureRandom random=new SecureRandom();
+    @org.springframework.beans.factory.annotation.Value("${app.limits.per-network:300}")
+    private int perNetwork;
 
     public record Address(@NotBlank @Email @Size(max=200) String email){}
     public record Reset(@NotBlank @Email @Size(max=200) String email,@NotNull @Pattern(regexp="[0-9]{8}") String code,
@@ -47,7 +49,7 @@ public class RecoveryController {
     @PostMapping("/api/auth/code")
     public void send(@Valid @RequestBody Address body,HttpServletRequest req){
         String email=body.email().toLowerCase(Locale.ROOT);
-        limits.check("otp-net:"+req.getRemoteAddr(),10);
+        limits.check("otp-net:"+req.getRemoteAddr(),Math.max(1,perNetwork/5));
         limits.check("otp:"+email,1);
         String code=String.format(Locale.ROOT,"%08d",random.nextInt(100000000));
         String digest=encoder.encode(code);
@@ -63,7 +65,7 @@ public class RecoveryController {
     @PostMapping("/api/auth/recover")
     public boolean recover(@Valid @RequestBody Reset body,HttpServletRequest req){
         String email=body.email().toLowerCase(Locale.ROOT);
-        limits.check("verify-net:"+req.getRemoteAddr(),20);
+        limits.check("verify-net:"+req.getRemoteAddr(),Math.max(1,perNetwork/2));
         limits.check("verify:"+email,5);
         Long id=find(email);
         // Do the same hashing work for unknown addresses, so timing does not reveal who has an account.

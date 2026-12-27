@@ -1,0 +1,6 @@
+# HTTPS is terminated by a reverse proxy on this server. Trust the client address only from that proxy.
+server:
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: 127\.0\.0\.1|::1|0:0:0:0:0:0:0:1

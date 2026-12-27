@@ -425,6 +425,10 @@ class PostgresPhaseNineTest {
         var r = mvc.perform(put("/api/users/" + student.getId()).header("Authorization", "Bearer " + s)
                 .contentType("text/plain").content("x")).andReturn().getResponse();
         assertEquals(415, r.getStatus());
+        var xml = mvc.perform(post("/api/auth/login").contentType("application/xml").content("<x/>")).andReturn().getResponse();
+        assertEquals(415, xml.getStatus());
+        var reply = mvc.perform(get("/api/courses").header("Authorization", "Bearer " + s).accept("application/xml", "*/*")).andReturn().getResponse();
+        assertTrue(reply.getContentType().startsWith("application/json"));
     }
 
     @Test void selfRenameIsAudited() throws Exception {
@@ -432,5 +436,67 @@ class PostgresPhaseNineTest {
         send(put("/api/users/" + student.getId()), access(student), Map.of("name", "Someone Else"), 200);
         assertEquals(1, db.queryForObject("select count(*) from campus_log where actor=? and event='Profile name changed'",
                 Integer.class, student.getId()));
+    }
+
+    @Test void absentStudentIsWarnedWithoutEverScanning() throws Exception {
+        var teacher = user(Role.TEACHER); var absent = user(Role.STUDENT); var present = user(Role.STUDENT);
+        var c = course(teacher, absent, present);
+        String t = access(teacher), qr = open(c, teacher, t);
+        send(post("/api/qr/scan"), access(present), scan(c, present, qr), 200);
+        send(post("/api/qr/course/" + c.getId() + "/close"), t, null, 200);
+        String count = "select count(*) from notifications where user_id=? and type='LOW_ATTENDANCE'";
+        org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertEquals(1, db.queryForObject(count, Integer.class, absent.getId())));
+        assertEquals(0, db.queryForObject(count, Integer.class, present.getId()));
+        // A second lecture on the same day does not repeat the warning.
+        open(c, teacher, t);
+        send(post("/api/qr/course/" + c.getId() + "/close"), t, null, 200);
+        org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertEquals(1, db.queryForObject(count, Integer.class, present.getId())));
+        Thread.sleep(500);
+        assertEquals(1, db.queryForObject(count, Integer.class, absent.getId()));
+    }
+
+    @Test void firstAdministratorIsCreatedOnlyOnce() {
+        tx.executeWithoutResult(status -> {
+            db.update("update users set role='TEACHER' where role='ADMIN'");
+            var setup = new com.smartattendance.backend.config.FirstAdmin(db, encoder);
+            String mail = UUID.randomUUID() + "@example.org";
+            String admins = "select count(*) from users where role='ADMIN'";
+            setup(setup, "", "");
+            setup.run();
+            assertEquals(0, db.queryForObject(admins, Integer.class));
+            setup(setup, mail, "too-short");
+            assertThrows(IllegalStateException.class, setup::run);
+            setup(setup, "not an email", PASSWORD);
+            assertThrows(IllegalStateException.class, setup::run);
+            setup(setup, mail.toUpperCase(), PASSWORD);
+            setup.run();
+            assertEquals(mail, db.queryForObject("select email from users where role='ADMIN'", String.class));
+            assertTrue(encoder.matches(PASSWORD, db.queryForObject("select password from users where role='ADMIN'", String.class)));
+            setup(setup, "second" + mail, "Another-" + PASSWORD);
+            setup.run();
+            assertEquals(1, db.queryForObject(admins, Integer.class));
+            status.setRollbackOnly();
+        });
+    }
+    private static void setup(Object target, String email, String password) {
+        org.springframework.test.util.ReflectionTestUtils.setField(target, "email", email);
+        org.springframework.test.util.ReflectionTestUtils.setField(target, "password", password);
+    }
+
+    @Test void healthIsPublicAndRevealsNothing() throws Exception {
+        assertEquals("{\"status\":\"UP\"}", send(get("/actuator/health"), null, null, 200).toString());
+        send(get("/actuator/env"), null, null, 401);
+        send(get("/actuator/env"), access(user(Role.ADMIN)), null, 404);
+    }
+
+    @Test void accountLimitHoldsWhileOthersOnTheNetworkSignIn() throws Exception {
+        var target = user(Role.STUDENT);
+        var wrong = Map.of("email", target.getEmail(), "password", "wrong");
+        for (int i = 0; i < 6; i++) send(post("/api/auth/login"), null, wrong, 401);
+        send(post("/api/auth/login"), null, wrong, 429);
+        var other = user(Role.STUDENT);
+        send(post("/api/auth/login"), null, Map.of("email", other.getEmail(), "password", PASSWORD), 200);
     }
 }

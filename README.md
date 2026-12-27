@@ -1,8 +1,8 @@
 # Smart Attendance Backend
 
-![Version](https://img.shields.io/badge/Version-1.6.0-blue)
+![Version](https://img.shields.io/badge/Version-2.0.0-blue)
 ![Java](https://img.shields.io/badge/Java-21-orange)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.9-green)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.16-green)
 ![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-336791)
 ![Spring Security](https://img.shields.io/badge/Security-Spring%20Security-green)
 
@@ -65,7 +65,7 @@ The backend manages authentication, authorization, QR attendance verification, a
 - Course-wise attendance insights
 - Monthly attendance trends
 - Absence streak analysis
-- Low attendance alerts
+- Low attendance alerts, including for students who never scan
 - Scheduled class reminders
 - Weekly attendance summaries
 - Firebase Cloud Messaging
@@ -76,7 +76,7 @@ The backend manages authentication, authorization, QR attendance verification, a
 | Category | Technology |
 |---|---|
 | Language | Java 21 |
-| Framework | Spring Boot 3.5.9 |
+| Framework | Spring Boot 3.5.16 |
 | Security | Spring Security, JWT |
 | Database | PostgreSQL |
 | ORM | Spring Data JPA, Hibernate |
@@ -175,10 +175,16 @@ Configure these variables in IntelliJ Run Configurations or your operating syste
 | FIREBASE_PROJECT_ID | Firebase project identifier |
 | GOOGLE_APPLICATION_CREDENTIALS | Private service account file path |
 | APP_AGENDA_ENABLED | Enable scheduled class reminders |
+| NETWORK_LIMIT_PER_MINUTE | Sign-ins allowed per network each minute, default 300 |
+| SERVER_ADDRESS | Listening address, default 127.0.0.1 |
+| APP_ADMIN_EMAIL | Creates the first administrator, only when none exists |
+| APP_ADMIN_PASSWORD | Password for that administrator, 12 or more characters |
 
 The default Spring profile is `prod`. Production requires SMTP credentials and a database password of at least 16 characters.
 
 The development profile can start without SMTP credentials.
+
+Remove `APP_ADMIN_EMAIL` and `APP_ADMIN_PASSWORD` after the first start. See [DEPLOYMENT.md](DEPLOYMENT.md) for a server installation.
 
 ### Firebase Integration
 
@@ -322,12 +328,11 @@ Firebase delivery and real email delivery still need manual testing.
 | v1.4.0 | Authentication security, device sessions and attendance requests |
 | v1.5.0 | Campus administration, analytics and Firebase integration |
 | v1.6.0 | Academic management, dynamic QR rotation, digital identity and password recovery |
+| v2.0.0 | Security updates, empty database setup, first administrator setup, PostgreSQL tests and production configuration |
 
 ## Project Status
 
-Current version — **v1.6.0**
-
-Active development. A comprehensive security assessment is planned before the stable release.
+Current version — **v2.0.0**
 
 ## Android Application
 

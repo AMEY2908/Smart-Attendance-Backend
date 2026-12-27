@@ -19,4 +19,14 @@ public class AttendanceNotificationListener {
         try { worker.lowAttendance(event); }
         catch (RuntimeException ex) { log.warn("Low attendance notification failed"); }
     }
+
+    /** Students who never scan still need the low attendance warning. Runs in the background so closing stays quick. */
+    @org.springframework.scheduling.annotation.Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onLectureClosed(LectureClosedEvent event) {
+        for (Long student : event.absentStudentIds()) {
+            try { worker.lowAttendance(new AttendanceMarkedEvent(student, event.courseId())); }
+            catch (RuntimeException ex) { log.warn("Low attendance notification failed"); }
+        }
+    }
 }

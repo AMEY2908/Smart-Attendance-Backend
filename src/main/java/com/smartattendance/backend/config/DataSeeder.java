@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 @org.springframework.context.annotation.Profile("dev & !prod")
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true")
 @Component
+@org.springframework.core.annotation.Order(1) // Needs an empty users table, so it runs before FirstAdmin.
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
 

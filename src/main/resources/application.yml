@@ -4,7 +4,7 @@ server:
     include-message: never
     include-binding-errors: never
   port: ${PORT:8080}
-  address: 127.0.0.1
+  address: ${SERVER_ADDRESS:127.0.0.1}
 
 spring:
   profiles:
@@ -61,6 +61,10 @@ spring:
           writetimeout: 5000
 
 app:
+  # Sign-ins per minute from one network. Everyone on campus Wi-Fi can share one address.
+  limits:
+    per-network: ${NETWORK_LIMIT_PER_MINUTE:300}
+
   jwt:
     secret: ${JWT_SECRET}
     expiration-ms: ${JWT_EXPIRY_MS:600000}
@@ -74,10 +78,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health
   endpoint:
     health:
       show-details: never
+  health:
+    mail:
+      enabled: false
 
 logging:
   level:

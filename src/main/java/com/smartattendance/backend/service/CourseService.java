@@ -17,13 +17,6 @@ public class CourseService {
     private final CourseRepository courseRepository;
     private final EnrollmentRepository enrollmentRepository;
 
-    public List<CourseDto> getAllCourses() {
-        return courseRepository.findAll().stream()
-                 .filter(course -> !course.isArchived())
-                .map(CourseDto::fromEntity)
-                .toList();
-    }
-
     public List<CourseDto> getCoursesForStudent(Long studentId) {
         return enrollmentRepository.findByStudentId(studentId).stream()
                 .map(Enrollment::getCourse)

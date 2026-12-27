@@ -17,31 +17,26 @@ public class AuthController {
     private final AuthService auth;
     private final RateLimiter limits;
 
+    @org.springframework.beans.factory.annotation.Value("${app.limits.per-network:300}")
+    private int perNetwork;
+
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest body, HttpServletRequest request) {
-        limits.check("login-ip:" + request.getRemoteAddr(), 30);
+        limits.check("login-ip:" + request.getRemoteAddr(), perNetwork);
         limits.check("login-user:" + body.getEmail().toLowerCase(Locale.ROOT), 6);
         return auth.login(body);
     }
 
     @PostMapping("/refresh")
     public LoginResponse refresh(@Valid @RequestBody RefreshRequest body, HttpServletRequest request) {
-        limits.check("refresh:" + request.getRemoteAddr(), 120);
+        limits.check("refresh:" + request.getRemoteAddr(), perNetwork * 4);
         return auth.refresh(body.refreshToken());
     }
 
-//    @PostMapping("/logout")
-//    @ResponseStatus(HttpStatus.NO_CONTENT)
-//    public void logout(@Valid @RequestBody RefreshRequest body) {
-//        auth.logout(body.refreshToken());
-//    }
-@PostMapping("/logout")
-@ResponseStatus(HttpStatus.NO_CONTENT)
-public void logout(
-        @Valid @RequestBody RefreshRequest body,
-        HttpServletRequest request) {
-
-    limits.check("logout:" + request.getRemoteAddr(), 120);
-    auth.logout(body.refreshToken());
-}
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@Valid @RequestBody RefreshRequest body, HttpServletRequest request) {
+        limits.check("logout:" + request.getRemoteAddr(), perNetwork * 4);
+        auth.logout(body.refreshToken());
+    }
 }
