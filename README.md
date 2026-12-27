@@ -10,6 +10,23 @@ A Spring Boot REST API powering the Smart Attendance Android application.
 
 The backend manages authentication, authorization, QR attendance verification, academic scheduling, student identities, notifications and attendance analytics.
 
+## The App It Powers
+
+| <img src="https://raw.githubusercontent.com/AMEY2908/Smart-Attendance-System/main/docs/screenshots/teacher-live-qr.png" alt="Live QR code" width="240"> | <img src="https://raw.githubusercontent.com/AMEY2908/Smart-Attendance-System/main/docs/screenshots/student-dashboard.png" alt="Student dashboard" width="240"> | <img src="https://raw.githubusercontent.com/AMEY2908/Smart-Attendance-System/main/docs/screenshots/attendance-calendar.png" alt="Attendance calendar" width="240"> |
+|:---:|:---:|:---:|
+| Live QR code | Student dashboard | Attendance calendar |
+
+The Android app is in [Smart Attendance System](https://github.com/AMEY2908/Smart-Attendance-System).
+
+## Engineering Highlights
+
+- **Rotating QR codes.** Each code is an HMAC of the lecture and a 20-second time window. The secret never leaves the server, so an old photo of the code stops working.
+- **One record per student.** A lecture row lock and a unique constraint handle scans that arrive at the same moment.
+- **Revocable sessions.** Access tokens last 10 minutes and are checked against an active session. Refresh tokens are stored as hashes and rotate. Reusing an old one ends the login.
+- **Rules in the database.** SQL views apply each course's minimum, late credit and medical leave policy, so every screen and report agrees.
+- **Safe upgrades.** Flyway builds an empty database or upgrades an existing one. Tests cover both.
+- **Reliable notifications.** Emails and push messages are sent after the transaction commits, so a mail failure never undoes attendance.
+
 ## Core Features
 
 ### Authentication and Security
@@ -85,7 +102,7 @@ The backend manages authentication, authorization, QR attendance verification, a
 | Build Tool | Maven |
 | Email | Spring Boot Mail |
 | Push Notifications | Firebase Admin SDK |
-| Testing | JUnit, Spring Boot Test, H2 |
+| Testing | JUnit, Spring Boot Test, PostgreSQL, H2 |
 
 ## Architecture
 
