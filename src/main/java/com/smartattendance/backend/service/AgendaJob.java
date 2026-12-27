@@ -24,7 +24,7 @@ public class AgendaJob {
             if(db.update("insert into academic_dispatch(event_key) values(?) on conflict do nothing","slot/"+r.get("id")+"/"+r.get("begins"))==0)continue;
             var recipients=db.queryForList("select student_id from enrollments where course_id=? union select cast(? as bigint)",
                 Long.class,r.get("course_id"),r.get("teacher_id"));
-            for(long id:recipients) notices.bulletin(id,"Upcoming class",r.get("code")+" starts at "+r.get("clock")+" in "+r.get("room")+".");
+            for(Long id:recipients) if(id!=null) notices.bulletin(id,"Upcoming class",r.get("code")+" starts at "+r.get("clock")+" in "+r.get("room")+".");
         }
     }
 }

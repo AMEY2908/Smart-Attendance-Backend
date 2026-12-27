@@ -148,9 +148,9 @@ cd Smart-Attendance-Backend
 
 ### Database Setup
 
-The current Flyway migrations require the original Smart Attendance database schema.
+Create an empty PostgreSQL database and start the application. Flyway creates the original tables and applies every migration.
 
-Use an existing compatible database or restore a compatible backup before starting the application. A completely empty database requires the original baseline schema.
+Existing databases are upgraded in place. The base tables are only created when no `users` table exists.
 
 Back up existing databases before applying migrations.
 
@@ -301,7 +301,16 @@ Run the automated test suite.
 mvn test
 ```
 
-Additional integration testing should cover PostgreSQL migrations, concurrent attendance scans, authorization, session revocation, Firebase delivery and email recovery.
+The PostgreSQL suite covers migrations, QR rotation and replay, concurrent scans, attendance requests, course policies, password recovery, digital IDs, timetables, roster import and scheduled jobs. It is skipped unless `PG_TEST_URL` names a local database whose name ends in `_test`. Use a separate empty database, never one with real data.
+
+```powershell
+$env:PG_TEST_URL="jdbc:postgresql://localhost:5432/smart_attendance_test"
+$env:PG_TEST_USER="attendance_app"
+$env:PG_TEST_PASSWORD="<local password>"
+mvn test
+```
+
+Firebase delivery and real email delivery still need manual testing.
 
 ## Version History
 

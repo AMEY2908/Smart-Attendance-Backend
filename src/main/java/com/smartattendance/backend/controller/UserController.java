@@ -16,6 +16,7 @@ public class UserController {
 
     private final com.smartattendance.backend.security.AccessGuard guard;
     private final UserRepository userRepository;
+    private final org.springframework.jdbc.core.JdbcTemplate db;
 
     @GetMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
@@ -36,7 +37,11 @@ public class UserController {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         if (request.getName() != null && !request.getName().isBlank()) {
-            user.setName(request.getName());
+            String name = request.getName().strip();
+            if (!name.equals(user.getName()))
+                db.update("insert into campus_log(actor,event,detail) values(?,?,?)", id,
+                        "Profile name changed", user.getName() + " → " + name);
+            user.setName(name);
         }
         if (request.getPhoneNumber() != null && !request.getPhoneNumber().isBlank()) {
             user.setPhoneNumber(request.getPhoneNumber());

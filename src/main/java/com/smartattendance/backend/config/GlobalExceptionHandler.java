@@ -62,6 +62,15 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, "Record conflict");
     }
 
+    // Unknown address, wrong method or wrong content type: a client mistake, not a server failure.
+    @ExceptionHandler({org.springframework.web.servlet.resource.NoResourceFoundException.class,
+            org.springframework.web.HttpRequestMethodNotSupportedException.class,
+            org.springframework.web.HttpMediaTypeException.class})
+    public ResponseEntity<ErrorResponse> unsupported(Exception ex) {
+        var status = HttpStatus.valueOf(((org.springframework.web.ErrorResponse) ex).getStatusCode().value());
+        return build(status, status.getReasonPhrase());
+    }
+
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ErrorResponse> handleRuntime(RuntimeException ex) {
         log.error("Unhandled RuntimeException: {}", ex.getClass().getSimpleName());

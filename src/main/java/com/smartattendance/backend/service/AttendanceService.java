@@ -125,11 +125,12 @@ public class AttendanceService {
     private final com.smartattendance.backend.security.AccessGuard guard;
     @org.springframework.transaction.annotation.Transactional
     public AttendanceRecordDto updateStatus(Long recordId, ManualAttendanceRequest request) {
+        // Lock before loading, so a change made while waiting is never mistaken for the current value.
+        var locked=db.queryForList("select a.status from attendance_records a join courses c on c.id=a.course_id where a.id=? and not c.archived for update of a,c",String.class,recordId);
+        if(locked.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Course archived");
+        var before=locked.getFirst();
         var record = attendanceRecordRepository.findById(recordId)
                 .orElseThrow(() -> new ResourceNotFoundException("Attendance record not found"));
-
-        if(record.getCourse().isArchived()) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Course archived");
-        var before=db.queryForObject("select a.status from attendance_records a join courses c on c.id=a.course_id where a.id=? and not c.archived for update of a,c",String.class,recordId);
         db.update("insert into campus_log(actor,event,detail) values(?,?,?)",guard.current().getId(),"Attendance edited",
             "Record "+recordId+" • "+before+" → "+request.getStatus());
         record.setStatus(request.getStatus());

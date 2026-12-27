@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.security.SecureRandom;
 import java.util.Locale;
+import java.util.UUID;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 @RestController @RequiredArgsConstructor @Transactional
@@ -33,6 +34,11 @@ public class RecoveryController {
     }
     public record Change(@NotBlank @Size(max=100) String current,@NotBlank @Size(min=12,max=72) String password){
         public String toString(){return "Change[redacted]";}
+    }
+    private volatile String decoy;
+    private String decoy(){
+        if(decoy==null)decoy=encoder.encode(UUID.randomUUID().toString());
+        return decoy;
     }
     private Long find(String email){
         var ids=db.queryForList("select id from users where lower(email)=? for update",Long.class,email);
@@ -60,12 +66,13 @@ public class RecoveryController {
         limits.check("verify-net:"+req.getRemoteAddr(),20);
         limits.check("verify:"+email,5);
         Long id=find(email);
-        if(id==null)return false;
+        // Do the same hashing work for unknown addresses, so timing does not reveal who has an account.
+        if(id==null){encoder.matches(body.code(),decoy());return false;}
         var values=db.queryForList("""
             update password_codes set attempts=attempts+1 where user_id=? and expires>localtimestamp
             and attempts<5 returning digest
             """,String.class,id);
-        if(values.isEmpty() || !encoder.matches(body.code(),values.getFirst()))return false;
+        if(!encoder.matches(body.code(),values.isEmpty()?decoy():values.getFirst()) || values.isEmpty())return false;
         replace(id,email,body.password());
         return true;
     }
